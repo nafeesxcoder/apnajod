@@ -7,9 +7,9 @@ const read = (path: string) => readFileSync(resolve(__dirname, '../../..', path)
 describe('Aaj ke 5', () => {
   const row = read('src/features/discovery/components/DailyPicksRow.tsx');
 
-  it('sits on Home for signed-in members and opens the full profile', () => {
+  it('is no longer on Home (the picks card was removed on purpose)', () => {
     const home = read('src/features/discovery/screens/HomeScreen.tsx');
-    expect(home).toContain('<DailyPicksRow accessToken={accessToken} onOpen={openDetail} />');
+    expect(home).not.toContain('<DailyPicksRow');
   });
 
   it('shows when the next five arrive', () => {

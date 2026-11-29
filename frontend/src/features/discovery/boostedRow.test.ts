@@ -18,9 +18,9 @@ describe("Boosted members row on Home", () => {
     expect(row).toContain("if (members.length === 0) return null;");
   });
 
-  it("Home feeds it only boosted members and sits above today's picks", () => {
+  it("Home feeds it only boosted members", () => {
     expect(home).toContain("items.filter((m) => m.boosted).slice(0, 10)");
-    expect(home.indexOf("<BoostedRow")).toBeLessThan(home.indexOf("<DailyPicksRow"));
+    expect(home).not.toContain("<DailyPicksRow");
   });
 
   it("ranking puts a running boost first", () => {

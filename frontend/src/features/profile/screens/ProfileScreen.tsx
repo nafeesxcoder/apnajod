@@ -22,6 +22,8 @@ import { useFamilyShare } from "../../../components/FamilyShareButton";
 import { PostsSection } from "../components/PostsSection";
 import { AddPostButton } from "../components/AddPostButton";
 import { shareInvite } from "../components/InviteCard";
+import { ProfileStrengthLine } from "../components/ProfileStrengthLine";
+import type { profileStrength } from "../../../domain/profileStrength";
 import { Sheet } from "../../posts/PostSheets";
 import { authApi } from "../../../api/authApi";
 import { TrustBadge } from "../../../components/TrustBadge";
@@ -43,6 +45,7 @@ export function ProfileScreen({
   profilePhoto,
   navigate,
   accessToken,
+  strength,
 }: {
   profile: any;
   verified: boolean;
@@ -53,6 +56,8 @@ export function ProfileScreen({
   profilePhoto?: string;
   navigate: (screen: any) => void;
   accessToken?: string;
+  /** The profile strength score and next step, shown as a thin line. */
+  strength?: ReturnType<typeof profileStrength>;
 }) {
   const navInset = useNavInset();
   const [postsReloadKey, setPostsReloadKey] = useState(0);
@@ -362,6 +367,12 @@ export function ProfileScreen({
                   </TouchableOpacity>
                 </View>
               </Sheet>
+
+              {strength && (
+                <View style={{ marginTop: 18, paddingHorizontal: 4 }}>
+                  <ProfileStrengthLine score={strength.score} onPress={strength.score < 100 ? () => navigate("profileSetup") : undefined} />
+                </View>
+              )}
 
               <View style={{ marginTop: 24, paddingHorizontal: 4, gap: 8 }}>
                 <Text style={{ fontFamily: fonts.display, fontSize: typeScale.section, color: palette.ink }}>About</Text>

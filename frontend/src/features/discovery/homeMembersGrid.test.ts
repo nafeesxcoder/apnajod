@@ -13,8 +13,8 @@ describe("Home shows picks, invite and posts only", () => {
     expect(home).not.toContain("Your next introduction is being curated");
   });
 
-  it("keeps today's picks and the posts feed; the invite card lives under Share profile", () => {
-    expect(home).toContain("<DailyPicksRow");
+  it("keeps the posts feed; the invite card lives under Share profile", () => {
+    expect(home).not.toContain("<DailyPicksRow");
     expect(home).not.toContain("<InviteCard");
     expect(home).toContain("<PostsFeed");
   });

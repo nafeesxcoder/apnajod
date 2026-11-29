@@ -4104,6 +4104,19 @@ function MilaanApp() {
             intentInput={{ intent, ...alignment }}
             profilePhoto={profilePhotos[0]}
             navigate={navigateTo}
+            strength={profileStrength({
+              firstName: profileDraft.firstName,
+              age: profileDraft.age,
+              gender: profileDraft.gender,
+              city: profileDraft.city,
+              profession: profileDraft.profession,
+              bio: (profileDraft as any).bio,
+              hobbies: (profileDraft as any).hobbies,
+              photoCount: profilePhotos.filter(Boolean).length,
+              alignment,
+              verificationStatus,
+              verified,
+            })}
             accessToken={accessToken}
           />
         )}

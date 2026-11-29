@@ -4,7 +4,7 @@ import { Ionicons } from "@expo/vector-icons";
 
 import { postApi, type Post } from "../../api/postApi";
 import { PressScale } from "../../components/motion";
-import { fonts, palette, radius, typeScale } from "../../theme";
+import { fonts, palette, radius } from "../../theme";
 import { primePostSizes } from "../profile/components/PostImage";
 import { PostCard } from "./PostCard";
 import { userIdFromToken } from "./profileLink";
@@ -68,11 +68,6 @@ export function PostsFeed({
 
   return (
     <View style={{ width: "100%", marginTop: 8 }}>
-      <View style={{ width: "100%", maxWidth: 600, alignSelf: "center", paddingHorizontal: 20, marginBottom: 10 }}>
-        <Text accessibilityRole="header" style={{ fontFamily: fonts.display, fontSize: typeScale.section, color: palette.ink }}>
-          Posts
-        </Text>
-      </View>
 
       {state === "loading" && posts.length === 0 ? (
         <ActivityIndicator color={palette.crimson} style={{ marginVertical: 24 }} />

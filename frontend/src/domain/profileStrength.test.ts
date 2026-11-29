@@ -55,8 +55,9 @@ describe('profile strength', () => {
     expect(profileStrength({ ...complete, alignment: {} }).next?.screen).toBe('alignment');
   });
 
-  it('shows on Home only, with your real photo count and verification', () => {
-    expect(read('src/features/discovery/screens/HomeScreen.tsx')).toContain('<ProfileStrengthCard');
+  it('shows on Profile as a thin line, with your real photo count and verification', () => {
+    expect(read('src/features/discovery/screens/HomeScreen.tsx')).not.toContain('<ProfileStrengthCard');
+    expect(read('src/features/profile/screens/ProfileScreen.tsx')).toContain('<ProfileStrengthLine');
     expect(read('src/features/profile/screens/ProfileScreen.tsx')).not.toContain('ProfileStrengthCard');
     const app = read('src/app/MilaanApp.tsx');
     expect(app).toContain('strength={profileStrength({');

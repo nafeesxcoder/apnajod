@@ -36,11 +36,9 @@ import { colors, palette, fonts, radius, typeScale } from "../../../theme";
 import { AppCanvas } from "../../../components/AppCanvas";
 
 import { DailyQuestionPopup } from "../components/DailyQuestionPopup";
-import { DailyPicksRow } from "../components/DailyPicksRow";
 import { BoostedRow } from "../components/BoostedRow";
 import { whiteCard } from "../../../components/brand";
 import { Reveal } from "../../../components/motion";
-import { ProfileStrengthCard } from "../../profile/components/ProfileStrengthCard";
 import type { profileStrength } from "../../../domain/profileStrength";
 
 type RoseAvailability = { freeAvailable: boolean; paidCredits: number };
@@ -62,8 +60,6 @@ export function HomeScreen({
   crossedPaths,
   openDetail,
   onSparkRewarded,
-  strength,
-  completionRewardClaimed = false,
   navigate,
 }: {
   preview: boolean;
@@ -324,15 +320,6 @@ export function HomeScreen({
               />
             )}
 
-            {strength && (
-              <Reveal delay={120}>
-                <ProfileStrengthCard
-                  {...strength}
-                  onGo={(screen) => navigate(screen as Screen)}
-                  rewardClaimed={completionRewardClaimed}
-                />
-              </Reveal>
-            )}
 
             {!preview && (
               <Reveal delay={120}>
@@ -340,11 +327,9 @@ export function HomeScreen({
               </Reveal>
             )}
 
-            {!preview && (
-              <Reveal delay={180}>
-                <DailyPicksRow accessToken={accessToken} onOpen={openDetail} />
-              </Reveal>
-            )}
+
+            {/* Posts from public accounts and your matches, like Instagram. */}
+            <PostsFeed accessToken={accessToken} loadMoreSignal={feedMore} reloadKey={feedReload} />
 
             {crossedPaths && (
               <Pressable
@@ -469,8 +454,6 @@ export function HomeScreen({
             )}
           </View>
 
-          {/* Posts from public accounts and your matches, like Instagram. */}
-          <PostsFeed accessToken={accessToken} loadMoreSignal={feedMore} reloadKey={feedReload} />
         </ScrollView>
 
         <BottomNav active="home" navigate={navigate} />
