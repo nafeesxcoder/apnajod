@@ -33,7 +33,7 @@ describe('Navy x Crimson on the profile screens', () => {
     for (const file of ['src/features/discovery/screens/MatchDetailScreen.tsx']) {
       expect(read(file), file).toContain('<InfoCard title="About');
     }
-    expect(read('src/components/IntentBadges.tsx')).toContain('<InfoCard title="Looking for"');
+    expect(read('src/components/IntentBadges.tsx')).toContain('<GlassCard title="Looking for"');
   });
 
   it('Like and Accept are crimson with a beating heart', () => {
