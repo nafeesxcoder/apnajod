@@ -22,7 +22,7 @@ import { Linking } from "react-native";
 import { useFamilyShare } from "../../../components/FamilyShareButton";
 import { PostsSection } from "../../profile/components/PostsSection";
 import { StoryRing } from "../../stories/StoryRing";
-import { useStoryStatus } from "../../stories/storyStore";
+import { loadStories, openStoriesOf, useStoryStatus } from "../../stories/storyStore";
 import { GunBadge } from "../../kundli/KundliSheet";
 import { kundliApi } from "../../../api/kundliApi";
 import { ZoomPhoto } from "../../../components/ZoomPhoto";
@@ -70,6 +70,10 @@ export function PersonScreen({
   const storyStatus = useStoryStatus(userId);
   const [error, setError] = useState("");
   const [muted, setMuted] = useState(false);
+  // Load who has a story up, so the ring and a tap on the photo know (the store is only filled on Home otherwise).
+  useEffect(() => {
+    if (accessToken) void loadStories(accessToken);
+  }, [accessToken]);
   useEffect(() => {
     if (!accessToken) return;
     void socialApi
@@ -185,7 +189,7 @@ export function PersonScreen({
   const extraPhotos = profile.photos.slice(1);
   const postsLocked = !!page.posts?.locked;
   const avatar = cover ? (
-    <ZoomPhoto uri={cover} label={`${user.name}'s photo`}>
+    <ZoomPhoto uri={cover} label={`${user.name}'s photo`} onPress={storyStatus !== "none" && userId ? () => openStoriesOf(userId) : undefined}>
       <Image
         source={{ uri: cover }}
         style={{ width: "100%", height: "100%", backgroundColor: palette.paperSand }}
@@ -232,7 +236,7 @@ export function PersonScreen({
             <StoryRing userId={userId} size={116}>
               {storyStatus === "none" ? (
                 <LinearGradient
-                  colors={[palette.crimson, palette.navy]}
+                  colors={[palette.paper, palette.paper]}
                   start={{ x: 0, y: 1 }}
                   end={{ x: 1, y: 0 }}
                   style={{ width: 116, height: 116, borderRadius: 58, padding: 3 }}
