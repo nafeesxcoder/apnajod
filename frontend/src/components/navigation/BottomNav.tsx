@@ -91,6 +91,11 @@ function NavItem({
   /** The Profile tab always shows a round circle: the photo, or an icon until there is one. */
   ring?: boolean;
 }) {
+  // The icon swells like water when its tab is the one the lens is on, and settles back when it leaves.
+  const grow = useRef(new Animated.Value(isActive ? 1 : 0)).current;
+  useEffect(() => {
+    Animated.spring(grow, { toValue: isActive ? 1 : 0, friction: 5, tension: 140, useNativeDriver: Platform.OS !== "web" }).start();
+  }, [isActive, grow]);
   return (
     <TouchableOpacity
       accessibilityRole="tab"
@@ -104,6 +109,7 @@ function NavItem({
         isWide ? styles.railItem : { flex: 1, height: "100%" },
       ]}
     >
+      <Animated.View style={{ transform: [{ scale: grow.interpolate({ inputRange: [0, 1], outputRange: [1, 1.3] }) }] }}>
       {ring && !isWide ? (
         <View style={[styles.photoRing, { borderColor: isActive ? activeColor : "rgba(176,36,95,0.35)" }]}>
           {photo ? (
@@ -125,6 +131,7 @@ function NavItem({
           />
         </View>
       )}
+      </Animated.View>
       {/* Labels only on the laptop rail; the phone bar shows icons alone. */}
       {isWide && (
         <Text
