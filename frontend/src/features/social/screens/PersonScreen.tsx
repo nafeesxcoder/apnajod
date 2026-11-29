@@ -26,7 +26,8 @@ import { loadStories, openStoriesOf, useStoryStatus } from "../../stories/storyS
 import { GunBadge } from "../../kundli/KundliSheet";
 import { kundliApi } from "../../../api/kundliApi";
 import { ZoomPhoto } from "../../../components/ZoomPhoto";
-import { Sheet } from "../../posts/PostSheets";
+import { REPORT_REASONS, Sheet } from "../../posts/PostSheets";
+import { safetyApi } from "../../../api/safetyApi";
 
 const MAX_WIDTH = 720;
 const SIDE_PADDING = 16;
@@ -64,7 +65,7 @@ export function PersonScreen({
   onLoad: (userId: string) => Promise<PersonPage>;
   onFollow: (userId: string) => Promise<"accepted" | "pending">;
   onMessage: (page: PersonPage) => void;
-  onBlock?: (userId: string) => void;
+  onBlock?: (userId: string, name: string) => void;
 }) {
   const [page, setPage] = useState<PersonPage | null>(null);
   const storyStatus = useStoryStatus(userId);
@@ -88,6 +89,8 @@ export function PersonScreen({
     setMuted(!muted);
   };
   const [busy, setBusy] = useState(false);
+  // The report sheet, opened from the three dots.
+  const [reportOpen, setReportOpen] = useState(false);
   // "Show my family" sits beside Message, as "Send to family" does on your own Profile.
   const family = useFamilyShare({
     accessToken,
@@ -213,9 +216,19 @@ export function PersonScreen({
       menu={{
         muted,
         onToggleMute: () => void toggleMute(),
-        onBlock: onBlock ? () => onBlock(userId) : undefined,
+        onReport: accessToken ? () => setReportOpen(true) : undefined,
+        onBlock: onBlock ? () => onBlock(userId, user.username) : undefined,
       }}
     >
+      {accessToken && (
+        <PersonReportSheet
+          visible={reportOpen}
+          accessToken={accessToken}
+          userId={userId}
+          name={user.username}
+          onClose={() => setReportOpen(false)}
+        />
+      )}
       <ScrollView
         contentContainerStyle={{
           paddingBottom: 100,
@@ -289,18 +302,6 @@ export function PersonScreen({
             </Text>
             {profile.verified && <TrustBadge blueTick={profile.blueTick} size={22} />}
           </View>
-
-          <Text
-            style={{
-              fontFamily: fonts.bodyMedium,
-              fontSize: 13,
-              color: palette.crimson,
-              textAlign: "center",
-              marginTop: 2,
-            }}
-          >
-            @{user.username}
-          </Text>
 
           {!!(profile.city || profile.profession) && (
             <Text
@@ -588,7 +589,78 @@ export function PersonScreen({
   );
 }
 
-/** One row of the three-dot menu: Mute, Report or block, Cancel. */
+/** Report this person. It goes to the same safety review as any other report, and they are not told. */
+function PersonReportSheet({
+  visible,
+  accessToken,
+  userId,
+  name,
+  onClose,
+}: {
+  visible: boolean;
+  accessToken: string;
+  userId: string;
+  name: string;
+  onClose: () => void;
+}) {
+  const [done, setDone] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    if (visible) {
+      setDone(false);
+      setError("");
+    }
+  }, [visible]);
+
+  const report = async (reason: string) => {
+    setError("");
+    try {
+      const result = await safetyApi.report(accessToken, userId, reason, `Profile of ${name}`, `report-${Date.now()}`);
+      // The safety API answers instead of throwing; a refusal is a failure.
+      if (!result?.saved) throw new Error(result?.error || "Could not send that report.");
+      setDone(true);
+    } catch (e: any) {
+      setError(e?.message || "Could not send that report.");
+    }
+  };
+
+  return (
+    <Sheet visible={visible} title="Report" onClose={onClose}>
+      {done ? (
+        <View style={{ alignItems: "center", padding: 28, gap: 8 }}>
+          <Ionicons name="flag-outline" size={44} color={palette.navy} />
+          <Text style={{ fontFamily: fonts.bodyBold, fontSize: 16, color: palette.ink }}>Thanks for telling us</Text>
+          <Text style={{ fontFamily: fonts.body, fontSize: 13, color: palette.slate, textAlign: "center" }}>
+            Our team will look at this profile. They will not know who reported it.
+          </Text>
+        </View>
+      ) : (
+        <View style={{ paddingVertical: 6 }}>
+          <Text style={{ fontFamily: fonts.bodySemi, fontSize: 14, color: palette.ink, paddingHorizontal: 16, paddingVertical: 10 }}>
+            Why are you reporting this profile?
+          </Text>
+          {REPORT_REASONS.map((reason) => (
+            <Pressable
+              key={reason}
+              accessibilityRole="button"
+              accessibilityLabel={reason}
+              onPress={() => void report(reason)}
+              style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 16, minHeight: 50, borderTopWidth: 1, borderTopColor: palette.rule }}
+            >
+              <Text style={{ flex: 1, fontFamily: fonts.body, fontSize: 15, color: palette.ink }}>{reason}</Text>
+              <Ionicons name="chevron-forward" size={18} color={palette.slate} />
+            </Pressable>
+          ))}
+          {!!error && (
+            <Text style={{ color: palette.crimson, fontFamily: fonts.body, fontSize: 13, textAlign: "center", padding: 10 }}>{error}</Text>
+          )}
+        </View>
+      )}
+    </Sheet>
+  );
+}
+
+/** One row of the three-dot menu: Mute, Report, Block, Cancel. */
 function MenuRow({ label, danger, onPress }: { label: string; danger?: boolean; onPress: () => void }) {
   return (
     <Pressable
@@ -615,10 +687,12 @@ function Shell({
   /** Shown in the middle of the top bar, as on Instagram. */
   username?: string;
   /** The three dots: mute, and report or block. Left out while the page loads. */
-  menu?: { muted: boolean; onToggleMute: () => void; onBlock?: () => void };
+  menu?: { muted: boolean; onToggleMute: () => void; onReport?: () => void; onBlock?: () => void };
 }) {
   const navInset = useNavInset();
   const [more, setMore] = useState(false);
+  // The menu, or the "Block?" question before blocking.
+  const [view, setView] = useState<"menu" | "block">("menu");
   return (
     // One full-screen background in the app's cream, the same as your own Profile.
     <View style={{ flex: 1, backgroundColor: palette.paperBase }}>
@@ -670,27 +744,65 @@ function Shell({
           )}
         </View>
         {menu && (
-          <Sheet visible={more} title={username ? `@${username}` : "Options"} onClose={() => setMore(false)}>
-            <View style={{ paddingVertical: 6 }}>
-              <MenuRow
-                label={`${menu.muted ? "Unmute" : "Mute"} ${username}`}
-                onPress={() => {
-                  setMore(false);
-                  menu.onToggleMute();
-                }}
-              />
-              {menu.onBlock && (
+          <Sheet
+            visible={more}
+            title={view === "block" ? `Block ${username}?` : username ? `@${username}` : "Options"}
+            onClose={() => {
+              setMore(false);
+              setView("menu");
+            }}
+          >
+            {view === "menu" ? (
+              <View style={{ paddingVertical: 6 }}>
                 <MenuRow
-                  label="Report or block"
-                  danger
+                  label={`${menu.muted ? "Unmute" : "Mute"} ${username}`}
                   onPress={() => {
                     setMore(false);
-                    menu.onBlock?.();
+                    menu.onToggleMute();
                   }}
                 />
-              )}
-              <MenuRow label="Cancel" onPress={() => setMore(false)} />
-            </View>
+                {menu.onReport && (
+                  <MenuRow
+                    label="Report"
+                    danger
+                    onPress={() => {
+                      setMore(false);
+                      menu.onReport?.();
+                    }}
+                  />
+                )}
+                {menu.onBlock && <MenuRow label={`Block ${username}`} danger onPress={() => setView("block")} />}
+                <MenuRow label="Cancel" onPress={() => setMore(false)} />
+              </View>
+            ) : (
+              <View style={{ paddingHorizontal: 20, paddingTop: 4, paddingBottom: 18, gap: 14 }}>
+                <Text style={{ fontFamily: fonts.body, fontSize: 15, lineHeight: 22, color: palette.ink }}>
+                  They will be hidden from your matches, likes and chats. They will not be notified.
+                </Text>
+                <View style={{ flexDirection: "row", gap: 10 }}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Back"
+                    onPress={() => setView("menu")}
+                    style={{ flex: 1, alignItems: "center", justifyContent: "center", minHeight: 46, borderRadius: 999, backgroundColor: palette.paperSand }}
+                  >
+                    <Text style={{ fontFamily: fonts.bodySemi, fontSize: 15, color: palette.ink }}>Back</Text>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Block ${username}`}
+                    onPress={() => {
+                      setMore(false);
+                      setView("menu");
+                      menu.onBlock?.();
+                    }}
+                    style={{ flex: 1, alignItems: "center", justifyContent: "center", minHeight: 46, borderRadius: 999, backgroundColor: palette.crimson }}
+                  >
+                    <Text style={{ fontFamily: fonts.bodySemi, fontSize: 15, color: "#FFFFFF" }}>Block</Text>
+                  </Pressable>
+                </View>
+              </View>
+            )}
           </Sheet>
         )}
         {children}

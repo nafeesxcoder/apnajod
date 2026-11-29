@@ -3830,6 +3830,10 @@ function MilaanApp() {
             navActive={personReturn}
             onLoad={(userId) => socialApi.person(accessToken, userId)}
             onFollow={(userId) => likeFromSearch(userId)}
+            onBlock={async (userId, name) => {
+              // Same private block as from a chat: hidden from matches, likes and chats.
+              if (await blockMatch({ id: userId, name } as Match)) setScreen("home");
+            }}
             onMessage={(page) => openConversationWith(page.user)}
             accessToken={accessToken}
           />
