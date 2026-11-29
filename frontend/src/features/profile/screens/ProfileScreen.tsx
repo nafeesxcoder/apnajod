@@ -35,7 +35,6 @@ import type { IntentBadgeInput } from "../../../domain/intentBadges";
 
 const MAX_WIDTH = 720;
 const SIDE_PADDING = 16;
-const brandLogo = require("../../../../assets/apnajoda-logo.png");
 
 
 export function ProfileScreen({
@@ -62,6 +61,21 @@ export function ProfileScreen({
   const navInset = useNavInset();
   const [postsReloadKey, setPostsReloadKey] = useState(0);
   const [shareChooser, setShareChooser] = useState(false);
+  // Your username, shown in the top bar like Instagram.
+  const [username, setUsername] = useState("");
+  useEffect(() => {
+    if (!accessToken) return;
+    let live = true;
+    authApi
+      .me(accessToken)
+      .then((res: any) => {
+        if (live) setUsername(String(res?.user?.username ?? ""));
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [accessToken]);
   // The ring round your photo: coloured while a story is new, grey once watched, none with no story.
   const { people, seen } = useStories();
   const myIndex = people.findIndex((person) => person.mine);
@@ -128,41 +142,47 @@ export function ProfileScreen({
                 alignItems: "center",
                 justifyContent: "space-between",
                 paddingBottom: 4,
+                minHeight: 36,
               }}
             >
-              <Image
-                source={brandLogo}
-                style={{ width: 116, height: 32 }}
-                resizeMode="contain"
-                accessibilityLabel="Apnajoda"
+              <AddPostButton
+                accessToken={accessToken}
+                onPosted={() => setPostsReloadKey((key) => key + 1)}
               />
-              <View
-                style={{ flexDirection: "row", alignItems: "center", gap: 8 }}
+              <Text
+                accessibilityRole="header"
+                numberOfLines={1}
+                style={{
+                  position: "absolute",
+                  left: 56,
+                  right: 56,
+                  textAlign: "center",
+                  fontFamily: fonts.bodyBold,
+                  fontSize: 17,
+                  color: palette.ink,
+                }}
               >
-                <AddPostButton
-                  accessToken={accessToken}
-                  onPosted={() => setPostsReloadKey((key) => key + 1)}
+                {username}
+              </Text>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Settings"
+                onPress={() => navigate("settings")}
+                style={{
+                  width: 32,
+                  height: 32,
+                  borderRadius: 16,
+                  backgroundColor: palette.paperSand,
+                  justifyContent: "center",
+                  alignItems: "center",
+                }}
+              >
+                <Ionicons
+                  name="settings-outline"
+                  size={18}
+                  color={palette.ink}
                 />
-                <TouchableOpacity
-                  accessibilityRole="button"
-                  accessibilityLabel="Settings"
-                  onPress={() => navigate("settings")}
-                  style={{
-                    width: 32,
-                    height: 32,
-                    borderRadius: 16,
-                    backgroundColor: palette.paperSand,
-                    justifyContent: "center",
-                    alignItems: "center",
-                  }}
-                >
-                  <Ionicons
-                    name="settings-outline"
-                    size={18}
-                    color={palette.ink}
-                  />
-                </TouchableOpacity>
-              </View>
+              </TouchableOpacity>
             </View>
 
             <View>
