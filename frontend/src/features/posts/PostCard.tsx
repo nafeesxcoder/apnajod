@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Animated, Easing, Platform, Pressable, ScrollView, Text, View } from "react-native";
+import { Animated, Easing, Linking, Platform, Pressable, ScrollView, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 
 import { postApi, type Post } from "../../api/postApi";
@@ -293,15 +293,26 @@ export function PostCard({
             more
           </Text>
         )}
-        <Pressable accessibilityRole="button" onPress={() => setSheet("comments")} style={{ minHeight: 24, justifyContent: "center" }}>
-          <Text style={{ fontFamily: fonts.body, fontSize: 14, color: palette.slate }}>
-            {comments === 0
-              ? "Add a comment..."
-              : comments === 1
-                ? "View 1 comment"
-                : `View all ${countLabel(comments, "comment", "comments")}`}
-          </Text>
-        </Pressable>
+        {comments > 0 && (
+          <Pressable accessibilityRole="button" onPress={() => setSheet("comments")} style={{ minHeight: 24, justifyContent: "center" }}>
+            <Text style={{ fontFamily: fonts.body, fontSize: 14, color: palette.slate }}>
+              {comments === 1 ? "View 1 comment" : `View all ${countLabel(comments, "comment", "comments")}`}
+            </Text>
+          </Pressable>
+        )}
+        {!!post.caption && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="See translation"
+            onPress={() => void Linking.openURL(`https://translate.google.com/?sl=auto&tl=en&op=translate&text=${encodeURIComponent(post.caption || "")}`)}
+            style={{ minHeight: 20, justifyContent: "center" }}
+          >
+            <Text style={{ fontFamily: fonts.bodySemi, fontSize: 12, color: palette.slate }}>See translation</Text>
+          </Pressable>
+        )}
+        {!!post.created_at && (
+          <Text style={{ fontFamily: fonts.body, fontSize: 11, color: palette.slate, letterSpacing: 0.3 }}>{timeAgo(post.created_at)}</Text>
+        )}
       </View>
 
       <LikersSheet visible={sheet === "likes"} accessToken={accessToken} postId={post.id} onClose={() => setSheet(null)} />

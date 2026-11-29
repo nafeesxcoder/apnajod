@@ -79,7 +79,7 @@ export function PostsFeed({
           text="No posts yet. Your posts, public accounts' posts and your matches' posts show up here."
         />
       ) : (
-        <View style={{ gap: 10 }}>
+        <View style={{ gap: 0 }}>
           {posts.map((post) => (
             <PostCard
               key={post.id}
