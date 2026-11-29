@@ -224,7 +224,7 @@ export function HomeScreen({
               >
                 <Ionicons
                   name="heart-outline"
-                  size={32}
+                  size={26}
                   color={colors.text}
                 />
                 {bellCount > 0 && (
