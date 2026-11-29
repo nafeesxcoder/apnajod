@@ -142,6 +142,9 @@ function NavItem({
   );
 }
 
+/** The tab the last screen showed, so the lens glides from there on the next screen. */
+let lastNavIndex = -1;
+
 export function BottomNav({
   active,
   navigate,
@@ -171,6 +174,8 @@ export function BottomNav({
   const trail = useRef(new Animated.Value(0)).current;
   const lensValue = useRef(0);
   const dragging = useRef(false);
+  // Whether this screen has already placed its lens (so it does not jump again on re-layout).
+  const lensStarted = useRef(false);
   const startX = useRef(0);
   const [preview, setPreview] = useState<number | null>(null);
 
@@ -241,7 +246,13 @@ export function BottomNav({
   // Keep the lens on the chosen tab (after a tap, a slide, or a change elsewhere).
   useEffect(() => {
     if (!slot || dragging.current || activeIdx < 0) return;
+    // A new screen starts the lens where the last screen's tab was, so it glides from there.
+    if (!lensStarted.current && lastNavIndex >= 0 && lastNavIndex !== activeIdx) {
+      lens.setValue(lensLeft(lastNavIndex, slot));
+    }
+    lensStarted.current = true;
     snapTo(activeIdx);
+    lastNavIndex = activeIdx;
   }, [slot, activeIdx]);
 
   const pan = useRef(
