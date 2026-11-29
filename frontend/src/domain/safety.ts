@@ -26,12 +26,12 @@ export type SafetyChecklistItem = {
 };
 
 const signalRules: Array<{ type: SafetySignalType; label: string; pattern: RegExp; evidence: string; score: number }> = [
-  { type: 'money', label: 'Money request', pattern: /(money|crypto|gift\s*card|wire|bank|cashapp|venmo|zelle|investment|loan|wallet)/i, evidence: 'Money, crypto, gift-card or payment language', score: 45 },
-  { type: 'off_app', label: 'Move off app', pattern: /(whatsapp|telegram|instagram|snapchat|snap|phone number|personal number|outside this app|off[-\s]?app)/i, evidence: 'Pressure to move conversation outside Apnajoda', score: 20 },
-  { type: 'private_location', label: 'Private location', pattern: /(home address|my place|your place|hotel|room number|pick you up|send location|exact location|where do you live)/i, evidence: 'Exact address, private place or pickup language', score: 30 },
-  { type: 'pressure', label: 'Pressure', pattern: /(now|right now|don.?t tell|secret|prove it|trust me|why not|come alone|no one needs to know)/i, evidence: 'Pressure, secrecy or boundary-testing language', score: 18 },
-  { type: 'identity', label: 'Identity concern', pattern: /(fake|catfish|id|passport|driver.?s license|verification|send selfie|prove your identity)/i, evidence: 'Identity or document request language', score: 16 },
-  { type: 'harassment', label: 'Harassment', pattern: /(threat|abuse|stupid|shut up|sexual|nude|inappropriate|insult|angry|harass)/i, evidence: 'Harassment, threat or sexual pressure language', score: 28 },
+  { type: 'money', label: 'Money request', pattern: /\b(money|crypto|gift\s*card|wire|bank|cashapp|venmo|zelle|investment|loan|wallet)\b/i, evidence: 'Money, crypto, gift-card or payment language', score: 45 },
+  { type: 'off_app', label: 'Move off app', pattern: /\b(whatsapp|telegram|instagram|snapchat|snap|phone number|personal number|outside this app|off[-\s]?app)\b/i, evidence: 'Pressure to move conversation outside Apnajoda', score: 20 },
+  { type: 'private_location', label: 'Private location', pattern: /\b(home address|my place|your place|hotel|room number|pick you up|send location|exact location|where do you live)\b/i, evidence: 'Exact address, private place or pickup language', score: 30 },
+  { type: 'pressure', label: 'Pressure', pattern: /\b(now|right now|don.?t tell|secret|prove it|trust me|why not|come alone|no one needs to know)\b/i, evidence: 'Pressure, secrecy or boundary-testing language', score: 18 },
+  { type: 'identity', label: 'Identity concern', pattern: /\b(fake|catfish|id|passport|driver.?s license|verification|send selfie|prove your identity)\b/i, evidence: 'Identity or document request language', score: 16 },
+  { type: 'harassment', label: 'Harassment', pattern: /\b(threat|abuse|stupid|shut up|sexual|nude|inappropriate|insult|angry|harass)\b/i, evidence: 'Harassment, threat or sexual pressure language', score: 28 },
 ];
 
 export function safetySeverityFromScore(score: number): SafetySeverity {
