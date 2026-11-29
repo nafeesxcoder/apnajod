@@ -106,7 +106,7 @@ export function StoriesTray({
   };
 
   return (
-    <View style={{ marginBottom: 14 }}>
+    <View style={{ marginBottom: 6 }}>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 14, paddingVertical: 4 }}>
         {/* You: tap to watch yours (or add one if there is none), + always adds. */}
         <View style={{ width: SIZE + 14, alignItems: "center" }}>

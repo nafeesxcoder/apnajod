@@ -67,7 +67,7 @@ export function PostsFeed({
   const me = userIdFromToken(accessToken);
 
   return (
-    <View style={{ width: "100%", marginTop: 8 }}>
+    <View style={{ marginHorizontal: -20 }}>
 
       {state === "loading" && posts.length === 0 ? (
         <ActivityIndicator color={palette.crimson} style={{ marginVertical: 24 }} />
