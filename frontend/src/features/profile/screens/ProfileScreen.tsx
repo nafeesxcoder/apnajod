@@ -369,7 +369,7 @@ export function ProfileScreen({
               </Sheet>
 
               {strength && (
-                <View style={{ marginTop: 18, paddingHorizontal: 4 }}>
+                <View style={{ marginTop: 18 }}>
                   <ProfileStrengthLine score={strength.score} onPress={strength.score < 100 ? () => navigate("profileSetup") : undefined} />
                 </View>
               )}
