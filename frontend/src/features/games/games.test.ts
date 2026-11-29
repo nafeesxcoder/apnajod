@@ -29,7 +29,8 @@ describe('Notifications (the Home bell)', () => {
     expect(home).toContain('matchApi\n        .notificationCount(accessToken)');
     // One bell: likes on you plus activity on your posts.
     expect(home).toContain('const bellCount = notificationCount + activityUnread;');
-    expect(home).toContain('bellCount > 9 ? "9+" : bellCount');
+    expect(home).toContain('name="heart-outline"');
+    expect(home).toContain('#ED4956');
     expect(likes).toContain('matchApi.markNotificationsSeen(accessToken)');
   });
 

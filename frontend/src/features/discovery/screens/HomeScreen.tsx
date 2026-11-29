@@ -32,7 +32,7 @@ import type { Match } from "../../../data";
 import type { ProfileGrowthInput } from "../../../domain/growth";
 import type { DiscoverySignal } from "../../../storage";
 import type { Screen } from "../../../app/navigation/types";
-import { colors, palette, fonts, radius, typeScale } from "../../../theme";
+import { colors, palette, fonts, typeScale } from "../../../theme";
 import { AppCanvas } from "../../../components/AppCanvas";
 
 import { DailyQuestionPopup } from "../components/DailyQuestionPopup";
@@ -223,7 +223,7 @@ export function HomeScreen({
                 style={{ marginRight: 0 }}
               >
                 <Ionicons
-                  name="notifications-outline"
+                  name="heart-outline"
                   size={32}
                   color={colors.text}
                 />
@@ -231,27 +231,16 @@ export function HomeScreen({
                   <View
                     style={{
                       position: "absolute",
-                      top: -4,
-                      right: -6,
-                      minWidth: 18,
-                      height: 18,
-                      paddingHorizontal: 4,
-                      borderRadius: radius.pill,
-                      backgroundColor: palette.crimson,
-                      justifyContent: "center",
-                      alignItems: "center",
+                      top: 0,
+                      right: 0,
+                      width: 10,
+                      height: 10,
+                      borderRadius: 5,
+                      backgroundColor: "#ED4956",
+                      borderWidth: 2,
+                      borderColor: palette.paper,
                     }}
-                  >
-                    <Text
-                      style={{
-                        color: "#FFFFFF",
-                        fontFamily: fonts.bodyBold,
-                        fontSize: 10,
-                      }}
-                    >
-                      {bellCount > 9 ? "9+" : bellCount}
-                    </Text>
-                  </View>
+                  />
                 )}
               </Pressable>
 
