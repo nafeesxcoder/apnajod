@@ -26,9 +26,9 @@ import { loadStories, openStoriesOf, useStoryStatus } from "../../stories/storyS
 import { GunBadge } from "../../kundli/KundliSheet";
 import { kundliApi } from "../../../api/kundliApi";
 import { ZoomPhoto } from "../../../components/ZoomPhoto";
+import { Sheet } from "../../posts/PostSheets";
 
 const MAX_WIDTH = 720;
-const brandLogo = require("../../../../assets/apnajoda-logo.png");
 const SIDE_PADDING = 16;
 
 /** The two buttons under the details, the same size as on your own Profile. */
@@ -209,7 +209,12 @@ export function PersonScreen({
     <Shell
       navigate={navigate}
       navActive={navActive}
-      onBlock={onBlock ? () => onBlock(userId) : undefined}
+      username={user.username}
+      menu={{
+        muted,
+        onToggleMute: () => void toggleMute(),
+        onBlock: onBlock ? () => onBlock(userId) : undefined,
+      }}
     >
       <ScrollView
         contentContainerStyle={{
@@ -583,18 +588,37 @@ export function PersonScreen({
   );
 }
 
+/** One row of the three-dot menu: Mute, Report or block, Cancel. */
+function MenuRow({ label, danger, onPress }: { label: string; danger?: boolean; onPress: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={{ minHeight: 52, justifyContent: "center", paddingHorizontal: 20 }}
+    >
+      <Text style={{ fontFamily: danger ? fonts.bodySemi : fonts.body, fontSize: 15, color: danger ? palette.crimson : palette.ink }}>{label}</Text>
+    </Pressable>
+  );
+}
+
 function Shell({
   children,
   navigate,
   navActive,
-  onBlock,
+  username = "",
+  menu,
 }: {
   children: React.ReactNode;
   navigate: (screen: any) => void;
   navActive: string;
-  onBlock?: () => void;
+  /** Shown in the middle of the top bar, as on Instagram. */
+  username?: string;
+  /** The three dots: mute, and report or block. Left out while the page loads. */
+  menu?: { muted: boolean; onToggleMute: () => void; onBlock?: () => void };
 }) {
   const navInset = useNavInset();
+  const [more, setMore] = useState(false);
   return (
     // One full-screen background in the app's cream, the same as your own Profile.
     <View style={{ flex: 1, backgroundColor: palette.paperBase }}>
@@ -608,20 +632,26 @@ function Shell({
             alignItems: "center",
             gap: 10,
             paddingHorizontal: 12 + SIDE_PADDING,
-            // Lined up with your own Profile's logo row.
-            paddingTop: 32,
+            // Lined up with your own Profile's top bar.
+            paddingTop: 12,
             paddingBottom: 4,
           }}
         >
-          {/* The Apnajoda logo, as at the top of your own Profile. */}
-          <Image source={brandLogo} style={{ width: 116, height: 32 }} resizeMode="contain" accessibilityLabel="Apnajoda" />
-          <View style={{ flex: 1 }} />
-          {onBlock && (
+          {/* Instagram's top bar: the username in the middle, the three dots on the right. */}
+          <View style={{ width: 36 }} />
+          <Text
+            accessibilityRole="header"
+            numberOfLines={1}
+            style={{ flex: 1, textAlign: "center", fontFamily: fonts.bodyBold, fontSize: 17, color: palette.ink }}
+          >
+            {username}
+          </Text>
+          {menu ? (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Report or block"
+              accessibilityLabel="More options"
               hitSlop={12}
-              onPress={onBlock}
+              onPress={() => setMore(true)}
               style={{
                 width: 36,
                 height: 36,
@@ -633,14 +663,36 @@ function Shell({
                 alignItems: "center",
               }}
             >
-              <Ionicons
-                name="ellipsis-horizontal"
-                size={18}
-                color={palette.ink}
-              />
+              <Ionicons name="ellipsis-horizontal" size={18} color={palette.ink} />
             </Pressable>
+          ) : (
+            <View style={{ width: 36 }} />
           )}
         </View>
+        {menu && (
+          <Sheet visible={more} title={username ? `@${username}` : "Options"} onClose={() => setMore(false)}>
+            <View style={{ paddingVertical: 6 }}>
+              <MenuRow
+                label={`${menu.muted ? "Unmute" : "Mute"} ${username}`}
+                onPress={() => {
+                  setMore(false);
+                  menu.onToggleMute();
+                }}
+              />
+              {menu.onBlock && (
+                <MenuRow
+                  label="Report or block"
+                  danger
+                  onPress={() => {
+                    setMore(false);
+                    menu.onBlock?.();
+                  }}
+                />
+              )}
+              <MenuRow label="Cancel" onPress={() => setMore(false)} />
+            </View>
+          </Sheet>
+        )}
         {children}
         <BottomNav active={navActive} navigate={navigate} />
       </SafeAreaView>
