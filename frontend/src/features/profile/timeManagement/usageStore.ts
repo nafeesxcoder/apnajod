@@ -6,21 +6,14 @@
 import { AppState, Platform } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
-import { addUsage, dayKey, type UsageByDay } from "./usageMath";
+import { DEFAULT_SLEEP_FROM, DEFAULT_SLEEP_TO, addUsage, dayKey, defaultTimeSettings, type TimeSettings, type UsageByDay } from "./usageMath";
 
 const USAGE_KEY = "@apnajoda/usage/v1";
-const SETTINGS_KEY = "@apnajoda/time-settings/v1";
+const SETTINGS_KEY = "@apnajoda/time-settings/v2";
+/** The first build's key. Its sleep times were whole hours, so only the limit and sleep on/off carry over. */
+const OLD_SETTINGS_KEY = "@apnajoda/time-settings/v1";
 /** Written this often while the app is open, so a crash loses at most a minute. */
 const TICK_MS = 60 * 1000;
-
-export type TimeSettings = {
-  /** Minutes a day before the reminder, or null for Off. */
-  limitMinutes: number | null;
-  /** Reminds you to rest between 10 PM and 7 AM when you open the app. */
-  sleepMode: boolean;
-};
-
-export const defaultTimeSettings: TimeSettings = { limitMinutes: null, sleepMode: false };
 
 // Every read and write goes through one line, so a day's total is never
 // lost when two saves overlap.
@@ -66,16 +59,34 @@ function recordUsage(ms: number, now: Date): Promise<UsageByDay> {
   });
 }
 
+/** A time of day in minutes from midnight, or the fallback when it is not one. */
+function validMinute(value: unknown, fallback: number): number {
+  return Number.isInteger(value) && (value as number) >= 0 && (value as number) < 1440 ? (value as number) : fallback;
+}
+
+function parseSettings(parsed: Partial<TimeSettings>): TimeSettings {
+  const limit = Number(parsed.limitMinutes);
+  const from = validMinute(parsed.sleepFrom, DEFAULT_SLEEP_FROM);
+  const to = validMinute(parsed.sleepTo, DEFAULT_SLEEP_TO);
+  return {
+    limitMinutes: Number.isFinite(limit) && limit > 0 ? limit : null,
+    sleepMode: parsed.sleepMode === true,
+    // The same time at both ends would mean no window at all; fall back to the default.
+    sleepFrom: from === to ? DEFAULT_SLEEP_FROM : from,
+    sleepTo: from === to ? DEFAULT_SLEEP_TO : to,
+  };
+}
+
 export async function loadTimeSettings(): Promise<TimeSettings> {
   try {
     const raw = await AsyncStorage.getItem(SETTINGS_KEY);
-    if (!raw) return defaultTimeSettings;
-    const parsed = JSON.parse(raw) as Partial<TimeSettings>;
-    const limit = Number(parsed.limitMinutes);
-    return {
-      limitMinutes: Number.isFinite(limit) && limit > 0 ? limit : null,
-      sleepMode: parsed.sleepMode === true,
-    };
+    if (raw) return parseSettings(JSON.parse(raw) as Partial<TimeSettings>);
+    const old = await AsyncStorage.getItem(OLD_SETTINGS_KEY);
+    if (old) {
+      const parsed = JSON.parse(old) as Partial<TimeSettings>;
+      return parseSettings({ limitMinutes: parsed.limitMinutes, sleepMode: parsed.sleepMode });
+    }
+    return defaultTimeSettings;
   } catch {
     return defaultTimeSettings;
   }
@@ -100,6 +111,13 @@ export async function saveTimeSettings(next: TimeSettings): Promise<void> {
   settingsListeners.forEach((listener) => listener());
 }
 
+let recheckNow: (() => void) | null = null;
+
+/** Looks at the time again right now, e.g. once the member has signed in. */
+export function checkUsageNow(): void {
+  recheckNow?.();
+}
+
 function inFront(): boolean {
   if (Platform.OS === "web" && typeof document !== "undefined") return document.visibilityState === "visible";
   return AppState.currentState === "active";
@@ -111,7 +129,9 @@ function inFront(): boolean {
  * Returns a stop function for when the host goes away.
  */
 export function startUsageTracking(onCheck: (todayMs: number, now: Date) => void): () => void {
-  let since: number | null = inFront() ? Date.now() : null;
+  // On the phone, this runs only while the app is open, so counting starts now.
+  // (AppState can report nothing yet at launch, which would stop the count.)
+  let since: number | null = Platform.OS !== "web" || inFront() ? Date.now() : null;
   let live = true;
 
   const commit = async (): Promise<void> => {
@@ -151,9 +171,11 @@ export function startUsageTracking(onCheck: (todayMs: number, now: Date) => void
 
   // Today's total as the app opens, so a limit reached earlier shows at once.
   void commit();
+  recheckNow = () => void commit();
 
   return () => {
     live = false;
+    recheckNow = null;
     clearInterval(timer);
     sub?.remove();
     if (webListener) document.removeEventListener("visibilitychange", webListener);

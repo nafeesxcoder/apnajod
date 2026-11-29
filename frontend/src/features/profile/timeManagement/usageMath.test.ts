@@ -1,19 +1,26 @@
 import { describe, expect, it } from 'vitest';
 import {
   KEEP_DAYS,
+  SLEEP_TIME_OPTIONS,
   addUsage,
+  clockLabel,
   dailyAverageMs,
   dayKey,
   dayLabel,
   formatDuration,
-  isSleepTime,
+  inSleepWindow,
   lastDays,
   limitLabel,
   limitReached,
+  sleepEndsAt,
+  sleepNightKey,
+  sleepWindowLabel,
+  timeLabel,
 } from './usageMath';
 
 const MIN = 60 * 1000;
-const at = (y: number, m: number, d: number, h = 12) => new Date(y, m - 1, d, h, 0, 0);
+const at = (y: number, m: number, d: number, h = 12, min = 0) => new Date(y, m - 1, d, h, min, 0);
+const t = (hour: number, minute = 0) => hour * 60 + minute;
 
 describe('dayKey and the last week', () => {
   it('names a day by its local date', () => {
@@ -83,24 +90,77 @@ describe('formatDuration', () => {
   });
 });
 
-describe('limits and sleep', () => {
-  it('shows Off when there is no limit, and the minutes when there is one', () => {
+describe('daily limit', () => {
+  it('shows Off when there is no limit, and the time when there is one', () => {
     expect(limitLabel(null)).toBe('Off');
     expect(limitLabel(30)).toBe('30m');
     expect(limitLabel(120)).toBe('2h');
   });
 
-  it('reaches the limit exactly at its minute, never without one', () => {
+  it('is reached exactly at its minute, and never without a limit', () => {
     expect(limitReached(29 * MIN, 30)).toBe(false);
     expect(limitReached(30 * MIN, 30)).toBe(true);
     expect(limitReached(999 * MIN, null)).toBe(false);
   });
+});
 
-  it('counts 10 PM to 7 AM as sleep time', () => {
-    expect(isSleepTime(at(2026, 11, 30, 22))).toBe(true);
-    expect(isSleepTime(at(2026, 11, 30, 2))).toBe(true);
-    expect(isSleepTime(at(2026, 11, 30, 6))).toBe(true);
-    expect(isSleepTime(at(2026, 11, 30, 7))).toBe(false);
-    expect(isSleepTime(at(2026, 11, 30, 21))).toBe(false);
+describe('time and clock labels', () => {
+  it('writes a time of day the way a phone shows it', () => {
+    expect(timeLabel(t(0))).toBe('12 AM');
+    expect(timeLabel(t(7))).toBe('7 AM');
+    expect(timeLabel(t(12))).toBe('12 PM');
+    expect(timeLabel(t(13, 30))).toBe('1:30 PM');
+    expect(timeLabel(t(22))).toBe('10 PM');
+    expect(timeLabel(t(23, 30))).toBe('11:30 PM');
+  });
+
+  it('writes the clock with minutes', () => {
+    expect(clockLabel(at(2026, 11, 30, 23, 20))).toBe('11:20 PM');
+    expect(clockLabel(at(2026, 11, 30, 0, 5))).toBe('12:05 AM');
+  });
+
+  it('writes the sleep window as a range', () => {
+    expect(sleepWindowLabel(t(22), t(7))).toBe('10 PM to 7 AM');
+    expect(sleepWindowLabel(t(1, 30), t(6))).toBe('1:30 AM to 6 AM');
+  });
+
+  it('offers every half hour of the day to pick from', () => {
+    expect(SLEEP_TIME_OPTIONS).toHaveLength(48);
+    expect(SLEEP_TIME_OPTIONS[0]).toBe(0);
+    expect(SLEEP_TIME_OPTIONS[47]).toBe(t(23, 30));
+    expect(SLEEP_TIME_OPTIONS.every((minute) => minute % 30 === 0)).toBe(true);
+  });
+});
+
+describe('sleep window', () => {
+  it('runs over midnight from 10 PM to 7 AM: in from 10 PM, out at 7 AM', () => {
+    expect(inSleepWindow(t(21, 59), t(22), t(7))).toBe(false);
+    expect(inSleepWindow(t(22), t(22), t(7))).toBe(true);
+    expect(inSleepWindow(t(23, 30), t(22), t(7))).toBe(true);
+    expect(inSleepWindow(t(0), t(22), t(7))).toBe(true);
+    expect(inSleepWindow(t(6, 59), t(22), t(7))).toBe(true);
+    expect(inSleepWindow(t(7), t(22), t(7))).toBe(false);
+  });
+
+  it('works within one day too, such as 1:30 AM to 6 AM', () => {
+    expect(inSleepWindow(t(1), t(1, 30), t(6))).toBe(false);
+    expect(inSleepWindow(t(1, 30), t(1, 30), t(6))).toBe(true);
+    expect(inSleepWindow(t(5, 30), t(1, 30), t(6))).toBe(true);
+    expect(inSleepWindow(t(6), t(1, 30), t(6))).toBe(false);
+  });
+
+  it('is empty when the start and the end are the same time', () => {
+    for (const minute of SLEEP_TIME_OPTIONS) expect(inSleepWindow(minute, t(8), t(8))).toBe(false);
+  });
+
+  it('ends at the next time the end comes round', () => {
+    expect(sleepEndsAt(at(2026, 11, 30, 23, 20), t(7))).toEqual(at(2026, 12, 1, 7, 0));
+    expect(sleepEndsAt(at(2026, 12, 1, 2, 0), t(7))).toEqual(at(2026, 12, 1, 7, 0));
+  });
+
+  it('keys one night by the evening it began, even after midnight', () => {
+    expect(sleepNightKey(at(2026, 11, 30, 23), t(22), t(7))).toBe('2026-11-30');
+    expect(sleepNightKey(at(2026, 12, 1, 2), t(22), t(7))).toBe('2026-11-30');
+    expect(sleepNightKey(at(2026, 12, 1, 8), t(22), t(7))).toBe('2026-12-01');
   });
 });

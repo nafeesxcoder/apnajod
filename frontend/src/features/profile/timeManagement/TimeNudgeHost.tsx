@@ -1,17 +1,18 @@
 /**
- * The gentle nudges from Time management: a reminder once a day when the
- * daily limit is reached, and one when the app opens during sleep hours.
- * Each shows at most once a day while the app is open.
+ * The gentle nudges from Time management, shown over whatever screen is open:
+ * a reminder when the daily limit is reached, and one when the app is open
+ * inside the sleep window. Each shows once a day while the app is open.
+ *
+ * One sheet serves both, so the screen never has two sheets to swap between.
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 
 import { Sheet } from "../../posts/PostSheets";
 import { fonts, palette } from "../../../theme";
-import { dayKey, formatDuration, isSleepTime, limitReached } from "./usageMath";
-import { defaultTimeSettings, loadTimeSettings, onTimeSettingsChange, startUsageTracking, type TimeSettings } from "./usageStore";
-
-type Nudge = { kind: "limit"; minutes: number; todayMs: number } | { kind: "sleep" };
+import { clockLabel, formatDuration, sleepWindowLabel, timeLabel } from "./usageMath";
+import { nudgeDue, type Nudge } from "./nudges";
+import { checkUsageNow, loadTimeSettings, startUsageTracking } from "./usageStore";
 
 function Button({ label, primary, onPress }: { label: string; primary?: boolean; onPress: () => void }) {
   return (
@@ -38,79 +39,69 @@ function Body({ children }: { children: ReactNode }) {
 }
 
 export function TimeNudgeHost({ enabled, onOpenSettings }: { enabled: boolean; onOpenSettings: () => void }) {
-  const [settings, setSettings] = useState<TimeSettings>(defaultTimeSettings);
+  // `nudge` keeps the last reminder's words; `open` is whether its sheet is up.
   const [nudge, setNudge] = useState<Nudge | null>(null);
-  // The tracker's callback is set up once, so it reads the latest values here.
-  const settingsRef = useRef(settings);
+  const [open, setOpen] = useState(false);
+  // The tracker is started once, so it reads these refs for the latest values.
   const enabledRef = useRef(enabled);
   const shownRef = useRef(new Set<string>());
 
-  useEffect(() => {
-    settingsRef.current = settings;
-  }, [settings]);
-
+  // Once the member is signed in (or the screen allows nudges), look at the time at once.
   useEffect(() => {
     enabledRef.current = enabled;
+    if (enabled) checkUsageNow();
   }, [enabled]);
 
-  useEffect(() => {
-    let live = true;
-    const refresh = () => void loadTimeSettings().then((next) => live && setSettings(next));
-    refresh();
-    const off = onTimeSettingsChange(refresh);
-    return () => {
-      live = false;
-      off();
-    };
-  }, []);
-
+  // Each minute, when the app opens, and when it comes back: read the settings
+  // fresh, then show whichever reminder is due.
   useEffect(
     () =>
       startUsageTracking((todayMs, now) => {
-        if (!enabledRef.current) return;
-        const { limitMinutes, sleepMode } = settingsRef.current;
-        const day = dayKey(now);
-        if (limitMinutes && limitReached(todayMs, limitMinutes) && !shownRef.current.has(`limit-${day}`)) {
-          shownRef.current.add(`limit-${day}`);
-          setNudge({ kind: "limit", minutes: limitMinutes, todayMs });
-          return;
-        }
-        if (sleepMode && isSleepTime(now) && !shownRef.current.has(`sleep-${day}`)) {
-          shownRef.current.add(`sleep-${day}`);
-          setNudge({ kind: "sleep" });
-        }
+        void loadTimeSettings().then((settings) => {
+          if (!enabledRef.current) return;
+          const due = nudgeDue(now, todayMs, settings, shownRef.current);
+          if (!due) return;
+          shownRef.current.add(due.key);
+          setNudge(due);
+          setOpen(true);
+        });
       }),
     [],
   );
 
-  const close = () => setNudge(null);
-  const limit = nudge?.kind === "limit" ? nudge : null;
+  const close = () => setOpen(false);
+  const openSettings = () => {
+    setOpen(false);
+    onOpenSettings();
+  };
 
   return (
-    <>
-      <Sheet visible={!!limit} title="Daily limit reached" onClose={close}>
-        {limit && (
-          <View style={{ paddingHorizontal: 20, paddingTop: 4, paddingBottom: 18, gap: 14 }}>
-            <Body>
-              You have been on Apnajoda for {formatDuration(limit.todayMs)} today. Your limit is {formatDuration(limit.minutes * 60 * 1000)}.
-            </Body>
-            <Body>Take a break: step away, stretch, and come back when you are ready.</Body>
-            <View style={{ flexDirection: "row", gap: 10, marginTop: 4 }}>
-              <Button label="Change limit" onPress={() => { close(); onOpenSettings(); }} />
-              <Button label="Got it" primary onPress={close} />
-            </View>
-          </View>
-        )}
-      </Sheet>
-
-      <Sheet visible={nudge?.kind === "sleep"} title="Time to rest" onClose={close}>
-        {nudge?.kind === "sleep" && (
-          <View style={{ paddingHorizontal: 20, paddingTop: 4, paddingBottom: 18, gap: 14 }}>
-            <Body>It is late. Sleep mode is on, so put your phone down and rest. Apnajoda will be here in the morning.</Body>
+    <Sheet visible={open} title={nudge?.kind === "sleep" ? "Sleep mode" : "Daily limit reached"} onClose={close}>
+      {nudge?.kind === "limit" && (
+        <View style={{ paddingHorizontal: 20, paddingTop: 4, paddingBottom: 18, gap: 14 }}>
+          <Body>
+            You have been on Apnajoda for {formatDuration(nudge.todayMs)} today. Your limit is {formatDuration(nudge.minutes * 60 * 1000)}.
+          </Body>
+          <Body>Take a break: step away, stretch, and come back when you are ready.</Body>
+          <View style={{ flexDirection: "row", gap: 10, marginTop: 4 }}>
+            <Button label="Change limit" onPress={openSettings} />
             <Button label="Got it" primary onPress={close} />
           </View>
-        )}
-      </Sheet>
-    </>
+        </View>
+      )}
+      {nudge?.kind === "sleep" && (
+        <View style={{ paddingHorizontal: 20, paddingTop: 4, paddingBottom: 18, gap: 14 }}>
+          <Body>
+            It is {clockLabel(nudge.now)} now. Sleep mode is on from {sleepWindowLabel(nudge.from, nudge.to)}, so rest and put your phone
+            down.
+          </Body>
+          <Body>Apnajoda will be here at {timeLabel(nudge.to)}.</Body>
+          <View style={{ flexDirection: "row", gap: 10, marginTop: 4 }}>
+            <Button label="Change time" onPress={openSettings} />
+            <Button label="Got it" primary onPress={close} />
+          </View>
+        </View>
+      )}
+    </Sheet>
   );
 }
