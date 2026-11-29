@@ -7,7 +7,7 @@ import { Modal } from "./BackModal";
  * Hold a photo to see it large, like Instagram: it shows while the finger is
  * down and goes when it lifts.
  */
-export function ZoomPhoto({ uri, label, children }: { uri: string; label: string; children: ReactNode }) {
+export function ZoomPhoto({ uri, label, children, onPress }: { uri: string; label: string; children: ReactNode; /** A tap (not a hold), e.g. to open the story on this photo. */ onPress?: () => void }) {
   const [open, setOpen] = useState(false);
   if (!uri) return <>{children}</>;
   return (
@@ -16,6 +16,7 @@ export function ZoomPhoto({ uri, label, children }: { uri: string; label: string
         accessibilityRole="imagebutton"
         accessibilityLabel={`${label}. Hold to enlarge`}
         delayLongPress={220}
+        onPress={onPress}
         onLongPress={() => setOpen(true)}
         onPressOut={() => setOpen(false)}
         style={{ width: "100%", height: "100%" }}

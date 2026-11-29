@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   View,
   Text,
@@ -27,6 +27,7 @@ import { authApi } from "../../../api/authApi";
 import { TrustBadge } from "../../../components/TrustBadge";
 import { brand, cardShadow } from "../../../components/brand";
 import { ZoomPhoto } from "../../../components/ZoomPhoto";
+import { loadStories, openStoriesAt, statusOf, useStories } from "../../stories/storyStore";
 import { LiquidChip, LiquidPress, Reveal } from "../../../components/motion";
 import type { IntentBadgeInput } from "../../../domain/intentBadges";
 
@@ -56,6 +57,14 @@ export function ProfileScreen({
   const navInset = useNavInset();
   const [postsReloadKey, setPostsReloadKey] = useState(0);
   const [shareChooser, setShareChooser] = useState(false);
+  // The ring round your photo: coloured while a story is new, grey once watched, none with no story.
+  const { people, seen } = useStories();
+  const myIndex = people.findIndex((person) => person.mine);
+  const mine = myIndex >= 0 ? people[myIndex] : undefined;
+  const myStatus = statusOf(people, seen, mine?.user.userId);
+  useEffect(() => {
+    if (accessToken) void loadStories(accessToken);
+  }, [accessToken]);
 
   // Share opens two choices: send the profile to family, or invite friends (earn Boosts).
   const family = useFamilyShare({
@@ -154,7 +163,7 @@ export function ProfileScreen({
             <View>
               <View style={{ alignItems: "center", marginTop: 4 }}>
                 <LinearGradient
-                  colors={[palette.crimson, palette.navy]}
+                  colors={myStatus === "new" ? [palette.crimson, palette.navy] : myStatus === "seen" ? [palette.rule, palette.rule] : [palette.paper, palette.paper]}
                   start={{ x: 0, y: 1 }}
                   end={{ x: 1, y: 0 }}
                   style={{
@@ -175,7 +184,7 @@ export function ProfileScreen({
                     }}
                   >
                     {profilePhoto ? (
-                      <ZoomPhoto uri={profilePhoto} label="Your profile photo">
+                      <ZoomPhoto uri={profilePhoto} label="Your profile photo" onPress={myStatus !== "none" && myIndex >= 0 ? () => openStoriesAt(myIndex) : undefined}>
                         <Image
                           source={{ uri: profilePhoto }}
                           style={{ width: "100%", height: "100%" }}
