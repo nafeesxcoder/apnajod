@@ -133,7 +133,8 @@ export function ProfileScreen({
               maxWidth: MAX_WIDTH,
               alignSelf: "center",
               paddingHorizontal: SIDE_PADDING,
-              paddingVertical: 16,
+              paddingTop: 0,
+              paddingBottom: 16,
             }}
           >
             <View
