@@ -314,6 +314,9 @@ export function YourActivityScreen({
         <Heading>Interactions</Heading>
         <Row icon="heart-outline" label="Likes and comments" onPress={() => navigate("likes")} />
 
+        <Heading>How you use Apnajoda</Heading>
+        <Row icon="hourglass-outline" label="Time management" onPress={() => navigate("timeManagement")} />
+
         <Heading>Removed and archived content</Heading>
         <Row icon="trash-outline" label="Recently deleted" open={open === "deleted"} onPress={() => toggle("deleted")} />
         {open === "deleted" && <DeletedContent accessToken={accessToken} />}

@@ -70,6 +70,8 @@ import { ErrorBoundary } from "../components/ErrorBoundary";
 import { configureAnalyticsConsent, track } from "../lib/telemetry";
 import { CallHost } from "../features/chat/CallHost";
 import { YourActivityScreen } from "../features/profile/screens/YourActivityScreen";
+import { TimeManagementScreen } from "../features/profile/timeManagement/TimeManagementScreen";
+import { TimeNudgeHost } from "../features/profile/timeManagement/TimeNudgeHost";
 import { DevicesScreen } from "../features/profile/screens/DevicesScreen";
 import { IncomingCallHost } from "../features/chat/IncomingCallHost";
 import {
@@ -4159,6 +4161,9 @@ function MilaanApp() {
             onBack={() => setScreen("settings")}
           />
         )}
+        {screen === "timeManagement" && accessToken && (
+          <TimeManagementScreen onBack={() => setScreen("yourActivity")} />
+        )}
         {screen === "devices" && accessToken && (
           <DevicesScreen accessToken={accessToken} onBack={() => setScreen("settings")} />
         )}
@@ -4221,6 +4226,11 @@ function MilaanApp() {
             onOpenPremium={() => navigateTo("premium")}
           />
         )}
+        {/* Time on this phone: counts it, and the daily limit and sleep nudges. */}
+        <TimeNudgeHost
+          enabled={!!accessToken && onboardingComplete && screen !== "adminDashboard"}
+          onOpenSettings={() => navigateTo("timeManagement")}
+        />
         {!!sharedPostId && accessToken && onboardingComplete && (
           <SharedPostModal
             postId={sharedPostId}

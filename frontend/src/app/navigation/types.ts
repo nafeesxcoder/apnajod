@@ -50,6 +50,7 @@ export type Screen =
   | "premium"
   | "settings"
   | "yourActivity"
+  | "timeManagement"
   | "devices"
   | "two-step"
   | "safety"
@@ -110,6 +111,7 @@ export const previewScreens: readonly Screen[] = [
   "profile",
   "settings",
   "yourActivity",
+  "timeManagement",
   "devices",
   "safety",
   "verifyHub",
