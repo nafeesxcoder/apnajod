@@ -4,6 +4,7 @@ import { Ionicons } from "@expo/vector-icons";
 
 import { postApi, type Post } from "../../api/postApi";
 import { useReducedMotion } from "../../components/motion";
+import { TrustBadge } from "../../components/TrustBadge";
 import { fonts, palette } from "../../theme";
 import { PostImage } from "../profile/components/PostImage";
 import { StoryRing } from "../stories/StoryRing";
@@ -139,6 +140,8 @@ export function PostCard({
             <Text numberOfLines={1} style={{ flexShrink: 1, fontFamily: fonts.bodyBold, fontSize: 14, color: palette.ink }}>
               {author.username}
             </Text>
+            {/* Instagram's blue tick, right after the name: only for a verified member with Pro. */}
+            {author.verified && author.blueTick && <TrustBadge verified blueTick size={14} />}
             <Text style={{ fontFamily: fonts.body, fontSize: 13, color: palette.slate }}>· {timeAgo(post.created_at)}</Text>
           </Pressable>
         ) : (

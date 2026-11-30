@@ -6,6 +6,10 @@ export type PostAuthor = {
   username: string;
   name: string;
   avatarUrl: string | null;
+  /** Selfie approved. */
+  verified?: boolean;
+  /** Verified and Pro: the Instagram-style blue tick. */
+  blueTick?: boolean;
 };
 
 export type Post = {

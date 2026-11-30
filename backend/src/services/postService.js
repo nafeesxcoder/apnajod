@@ -2,6 +2,7 @@ const crypto = require("crypto");
 const { query } = require("../config/db");
 const { cleanAspect, roundAspect } = require("../utils/postAspect");
 const { postAccess } = require("../utils/postAccess");
+const billingService = require("./billingService");
 
 /**
  * Posts: the photos a member adds to their profile over time, with a line of
@@ -56,7 +57,9 @@ const POST_COLUMNS = `
   COALESCE(
     (SELECT ph.photo_url FROM profile_photos ph WHERE ph.user_id = u.id ORDER BY ph.position ASC LIMIT 1),
     u.avatar_url
-  ) AS author_avatar`;
+  ) AS author_avatar,
+  COALESCE(pr.verified, 0) AS author_verified,
+  ${billingService.blueTickSql("u.id", "pr.verified")} AS author_blue_tick`;
 const POST_FROM = `
   FROM (SELECT * FROM posts WHERE deleted_at IS NULL) p
   JOIN users u ON u.id = p.user_id
@@ -107,6 +110,9 @@ async function decoratePosts(viewerId, rows) {
       username: row.username,
       name: row.author_name || row.username,
       avatarUrl: row.author_avatar || null,
+      // The Instagram-style tick: a verified member who also has Pro.
+      verified: Number(row.author_verified) === 1,
+      blueTick: Number(row.author_blue_tick) === 1,
     },
     likes: likeCounts.get(row.id) || 0,
     comments: commentCounts.get(row.id) || 0,
