@@ -98,8 +98,8 @@ export const profileApi = {
     return authFetch(`/profile/discover?limit=${limit}&filter=${filter}`, accessToken);
   },
   /** The members whose boost is running now, for the Home row. */
-  async boostedMembers(accessToken: string) {
-    return authFetch("/profile/boosted", accessToken);
+  async boostedMembers(accessToken: string, limit = 10) {
+    return authFetch(`/profile/boosted?limit=${limit}`, accessToken);
   },
   async updateProfile(
     accessToken: string,

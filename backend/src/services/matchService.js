@@ -5,6 +5,7 @@ const { ApiError } = require("../middleware/errorHandler");
 const pushService = require("./pushService");
 const billingService = require("./billingService");
 const limits = require("../config/billing");
+const { mixInBoosted } = require("./profileService");
 
 /** Notifications (the bell and its list) cover the last 30 days. */
 const NOTIFICATION_DAYS = 30;
@@ -384,7 +385,6 @@ async function searchProfiles(userId, filters = {}) {
        ${cityFilter}
        ${verifiedFilter}
      ORDER BY
-       boosted DESC,
        p.verified DESC,
        p.updated_at DESC
      LIMIT ?`,
@@ -402,6 +402,11 @@ async function searchProfiles(userId, filters = {}) {
     const fits = candidates.filter(c => c.gun && c.gun.full && c.gun.score >= minKundliScore);
     candidates.splice(0, candidates.length, ...fits.slice(0, Number(limit)));
   }
+
+  // Boosted members get a few spaced places in the results, never the whole list.
+  const boostedRows = candidates.filter((c) => Number(c.boosted) === 1);
+  const normalRows = candidates.filter((c) => Number(c.boosted) !== 1);
+  candidates.splice(0, candidates.length, ...mixInBoosted(normalRows, boostedRows, candidates.length));
 
   if (!candidates.length) return [];
 
@@ -515,7 +520,6 @@ async function getRecommendations(userId, limit = 10) {
        AND u.id NOT IN (SELECT blocker_id FROM blocks WHERE blocked_id = ?)
        AND u.id NOT IN (SELECT target_id FROM match_decisions WHERE actor_id = ? AND decision = 'interested')
      ORDER BY
-       boosted DESC,
        has_intent DESC,
        p.verified DESC,
        p.updated_at DESC
@@ -527,6 +531,11 @@ async function getRecommendations(userId, limit = 10) {
   for (const candidate of candidates) {
     candidate.gun = kundliService.gunBadge(me, candidate);
   }
+
+  // Boosted members get a few spaced places in the recommendations, never the whole list.
+  const boostedRows = candidates.filter((c) => Number(c.boosted) === 1);
+  const normalRows = candidates.filter((c) => Number(c.boosted) !== 1);
+  candidates.splice(0, candidates.length, ...mixInBoosted(normalRows, boostedRows, candidates.length));
 
   if (!candidates.length) return [];
 

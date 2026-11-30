@@ -315,7 +315,7 @@ export function HomeScreen({
 
             {!preview && (
               <Reveal delay={120}>
-                <BoostedRow members={boostedItems.slice(0, 10)} onOpen={openDetail} />
+                <BoostedRow members={boostedItems.slice(0, 10)} onOpen={openDetail} accessToken={accessToken} />
               </Reveal>
             )}
 
