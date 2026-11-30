@@ -77,11 +77,14 @@ function expoMessages(tokens, payload) {
   const { title, body, data, ...rest } = payload || {};
   const extra = { ...(data && typeof data === "object" ? data : {}), ...rest };
   const isCall = extra.type === "incoming_call";
+  // Android reads the notification category from the data itself, so a call
+  // carries categoryId inside data too (that is where Accept, Decline, Reply come from).
+  const callData = isCall ? { ...extra, categoryId: "incoming_call" } : extra;
   return tokens.map((to) => ({
     to,
     title: title || "Apnajoda",
     body: body || "",
-    data: extra,
+    data: callData,
     // A chat set to Silent: no sound, on Android's quiet channel.
     sound: extra.silent ? null : "default",
     priority: "high",

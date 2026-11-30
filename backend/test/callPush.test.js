@@ -17,6 +17,7 @@ test("an incoming call rings on the calls channel, with Accept, Decline and Repl
   assert.equal(message.priority, "high");
   assert.equal(message.ttl, 60);
   assert.equal(message.data.callId, "call-1");
+  assert.equal(message.data.categoryId, "incoming_call");
   assert.equal(message.data.callerId, "user-2");
   assert.equal(message.data.type, "incoming_call");
 });
