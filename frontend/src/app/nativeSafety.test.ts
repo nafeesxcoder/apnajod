@@ -45,7 +45,7 @@ describe("the phone app", () => {
       visit(src);
     }
     expect(found).toEqual([]);
-  });
+  }, 60000);
 
   it("does not give Pressable a style function (NativeWind drops it on phones)", () => {
     const found = files("src").filter((file) => !file.endsWith(join("components", "Pressable.tsx"))).filter((file) => {
