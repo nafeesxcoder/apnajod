@@ -11,26 +11,31 @@ const RADIUS = 24;
  * A frosted-glass card, like the profile strength strip but taller. Two soft
  * glows (crimson and navy) sit behind a blurred pane, so the blur turns them
  * into a frosted sheen; a light rim with a crimson tint catches the edge.
- * Used for "Looking for", so that card reads as glass over the cream page.
+ * Used for "Looking for" and the Boosted members card, so they read as glass
+ * over the cream page.
  */
 export function GlassCard({
   title,
   right,
+  flush = false,
   children,
   style,
 }: {
   title: string;
   /** Something small on the title's right, such as a live count. */
   right?: ReactNode;
+  /** Edge to edge: square corners, so the card runs from one side of the screen to the other. */
+  flush?: boolean;
   children: ReactNode;
   style?: StyleProp<ViewStyle>;
 }) {
+  const outerRadius = flush ? 0 : RADIUS + 1;
+  const innerRadius = flush ? 0 : RADIUS;
   return (
     <View
       style={[
         {
-          width: "100%",
-          borderRadius: RADIUS + 1,
+          borderRadius: outerRadius,
           shadowColor: palette.crimson,
           shadowOpacity: 0.14,
           shadowRadius: 18,
@@ -45,9 +50,9 @@ export function GlassCard({
         colors={["rgba(255,255,255,0.95)", "rgba(176,36,95,0.28)", "rgba(255,255,255,0.7)"]}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
-        style={{ borderRadius: RADIUS + 1, padding: 1 }}
+        style={{ borderRadius: outerRadius, padding: flush ? 0 : 1 }}
       >
-        <View style={{ borderRadius: RADIUS, overflow: "hidden", backgroundColor: palette.paperBase }}>
+        <View style={{ borderRadius: innerRadius, overflow: "hidden", backgroundColor: palette.paperBase }}>
           <View
             pointerEvents="none"
             style={{ position: "absolute", width: 210, height: 210, borderRadius: 105, top: -90, left: -60, backgroundColor: "rgba(176,36,95,0.5)" }}
