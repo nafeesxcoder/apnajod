@@ -141,7 +141,7 @@ test("a premium member sees every liker", async () => {
   assert.ok(likes.every((like) => like.locked === false));
 });
 
-test("a boosted profile is ordered above everyone else", async () => {
+test("boosts are mixed into the deck, never ordered above everyone (see mixInBoosted)", async () => {
   const sqls = [];
   const profileService = load("../src/services/profileService", {
     "../config/db": {
@@ -156,7 +156,7 @@ test("a boosted profile is ordered above everyone else", async () => {
   const deck = sqls.find((sql) => /AS off_preference/.test(sql));
   assert.ok(deck, "the deck query should run");
   assert.match(deck, /FROM boosts b/, "it should know about live boosts");
-  assert.match(deck, /ORDER BY boosted DESC/, "a boost has to come first");
+  assert.doesNotMatch(deck, /ORDER BY boosted DESC/, "a boost must not take the whole deck; a few are mixed in");
 });
 
 test("the age range is the paid part of the filters once PREMIUM_AGE_FILTER is on, gender never", async () => {
@@ -234,8 +234,8 @@ test("blue tick members rank first among people who fit, never above them", asyn
   assert.match(deck, /AS blue_tick/, "the deck should carry the tick");
   assert.match(
     deck,
-    /ORDER BY boosted DESC, off_preference ASC, .*blue_tick DESC/,
-    "a tick lifts someone among people who fit, not past a boost or a preference",
+    /ORDER BY off_preference ASC, .*blue_tick DESC/,
+    "a tick lifts someone among people who fit, not past a preference",
   );
 });
 
