@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { Modal, Platform, Pressable, Text, Vibration, View } from "react-native";
+import { Platform, Pressable, Text, Vibration, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { Modal } from "../../components/BackModal";
 import { callApi } from "../../api/callApi";
 import { chatApi } from "../../api/chatApi";
 import { getChatSocket } from "../../api/chatSocket";
