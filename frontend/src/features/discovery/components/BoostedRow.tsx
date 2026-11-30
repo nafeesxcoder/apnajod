@@ -66,7 +66,7 @@ export function BoostedRow({
   const listed = all ?? members;
 
   return (
-    <GlassCard title="Boosted members" right={livePill} flush style={{ marginHorizontal: -20, marginBottom: 0 }}>
+    <GlassCard title="Boosted members" right={livePill} style={{ marginHorizontal: -10, marginBottom: 10 }}>
       <Text style={{ fontFamily: fonts.body, fontSize: 12, color: palette.slate, marginTop: -6 }}>Boosted right now, shown first</Text>
       <ScrollView
         horizontal
