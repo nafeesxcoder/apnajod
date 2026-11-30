@@ -15,10 +15,13 @@ const RADIUS = 24;
  */
 export function GlassCard({
   title,
+  right,
   children,
   style,
 }: {
   title: string;
+  /** Something small on the title's right, such as a live count. */
+  right?: ReactNode;
   children: ReactNode;
   style?: StyleProp<ViewStyle>;
 }) {
@@ -26,6 +29,7 @@ export function GlassCard({
     <View
       style={[
         {
+          width: "100%",
           borderRadius: RADIUS + 1,
           shadowColor: palette.crimson,
           shadowOpacity: 0.14,
@@ -70,9 +74,12 @@ export function GlassCard({
             style={{ position: "absolute", top: 0, left: 0, right: 0, height: 1.5, backgroundColor: "rgba(255,255,255,0.95)" }}
           />
           <View style={{ padding: 18, gap: 12 }}>
-            <Text accessibilityRole="header" style={{ fontFamily: fonts.display, fontSize: 18, color: palette.ink }}>
-              {title}
-            </Text>
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+              <Text accessibilityRole="header" style={{ fontFamily: fonts.display, fontSize: 18, color: palette.ink }}>
+                {title}
+              </Text>
+              {right}
+            </View>
             {children}
           </View>
         </View>

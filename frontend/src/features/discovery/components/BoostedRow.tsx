@@ -1,13 +1,13 @@
 import { Image, ScrollView, Text, View } from "react-native";
-import { brand, whiteCard } from "../../../components/brand";
+import { GlassCard } from "../../../components/GlassCard";
 import { PressScale, SpinRing } from "../../../components/motion";
 import { TrustBadge } from "../../../components/TrustBadge";
 import type { Match } from "../../../data";
 import { fonts, palette, radius } from "../../../theme";
 
 /**
- * Members whose boost is running right now, in a row sized like Today's
- * picks: same avatar, same tap to open. Renders nothing when nobody is boosted.
+ * Members whose boost is running right now, on a full-width frosted-glass
+ * card: same avatar, same tap to open. Renders nothing when nobody is boosted.
  */
 export function BoostedRow({
   members,
@@ -18,17 +18,28 @@ export function BoostedRow({
 }) {
   if (members.length === 0) return null;
 
+  const livePill = (
+    <View
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 6,
+        paddingHorizontal: 10,
+        paddingVertical: 4,
+        borderRadius: radius.pill,
+        backgroundColor: "rgba(255,255,255,0.7)",
+        borderWidth: 1,
+        borderColor: "rgba(255,255,255,0.95)",
+      }}
+    >
+      <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: palette.crimson }} />
+      <Text style={{ fontFamily: fonts.bodySemi, fontSize: 12, color: palette.ink }}>{members.length} live</Text>
+    </View>
+  );
+
   return (
-    <View style={{ ...whiteCard, marginBottom: 16, padding: 16, gap: 12 }}>
-      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-        <View>
-          <Text style={{ fontFamily: fonts.display, fontSize: 19, color: palette.ink }}>Boosted members</Text>
-          <Text style={{ fontFamily: fonts.body, fontSize: 12, color: palette.slate }}>Boosted right now, shown first</Text>
-        </View>
-        <View style={{ backgroundColor: brand.pillBg, borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 3 }}>
-          <Text style={{ fontFamily: fonts.bodySemi, fontSize: 12, color: brand.pillText }}>{members.length} live</Text>
-        </View>
-      </View>
+    <GlassCard title="Boosted members" right={livePill} style={{ marginBottom: 16 }}>
+      <Text style={{ fontFamily: fonts.body, fontSize: 12, color: palette.slate, marginTop: -6 }}>Boosted right now, shown first</Text>
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
@@ -65,6 +76,6 @@ export function BoostedRow({
           );
         })}
       </ScrollView>
-    </View>
+    </GlassCard>
   );
 }
