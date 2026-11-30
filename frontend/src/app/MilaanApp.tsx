@@ -780,6 +780,8 @@ function MilaanApp() {
   const [serverDiscoveredMatches, setServerDiscoveredMatches] = useState<
     Match[] | null
   >(null);
+  // Members whose boost is running now: their own row on Home, from the server.
+  const [boostedMembers, setBoostedMembers] = useState<Match[]>([]);
   const [onboardingComplete, setOnboardingComplete] =
     useState(isCustomerShowcase);
   useEffect(() => {
@@ -1175,6 +1177,12 @@ function MilaanApp() {
             } catch {
               setServerDiscoveredMatches([]);
               setMatchLoadState("error");
+            }
+            try {
+              const boosted = await profileApi.boostedMembers(currentToken);
+              setBoostedMembers((boosted.matches ?? []) as Match[]);
+            } catch {
+              setBoostedMembers([]);
             }
             if (profileData.profile) {
               setProfileDraft((current) => ({
@@ -3641,6 +3649,7 @@ function MilaanApp() {
             accessToken={accessToken}
             preview={isPreviewAccessMode}
             items={visibleMatches}
+            boostedItems={boostedMembers}
             matchLoadState={matchLoadState}
             matchingPoolStatus={matchingPoolStatus}
             onRetryMatches={() => void refreshServerMatches()}

@@ -519,7 +519,14 @@ async function findMatches(userId, limit = 20, filter = "all") {
   }
 
   if (!candidates.length) return [];
+  return toMatches(candidates);
+}
 
+/**
+ * Turn candidate rows into member objects for the deck and the Home row:
+ * photos, vibes and intents, and the Gun badge already set on each candidate.
+ */
+async function toMatches(candidates) {
   const candidateIds = candidates.map((c) => c.user_id);
   const placeholders = candidateIds.map(() => "?").join(",");
 
@@ -600,6 +607,48 @@ async function findMatches(userId, limit = 20, filter = "all") {
       vouches: { count: 0, qualities: [] },
     };
   });
+}
+
+/**
+ * The members whose boost is running right now, for the Home row. Unlike the
+ * deck, a boosted member you have already liked still shows here, so the row
+ * is not empty just because of earlier choices. A member you passed on
+ * recently, a blocked member (either way), a deleted or under-18 account, and
+ * yourself never show.
+ */
+async function findBoostedMembers(userId, limit = 10) {
+  const [me] = await query("SELECT rashi, nakshatra, gender FROM profiles WHERE user_id = ?", [userId]);
+  const candidates = await query(
+    `SELECT
+       u.id AS user_id, u.username,
+       p.first_name, p.gender, p.age, p.height, p.city, p.profession,
+       p.religion, p.community, p.about, p.verified, p.hobbies,
+       p.rashi, p.nakshatra, p.manglik,
+       ${billingService.blueTickSql("u.id", "p.verified")} AS blue_tick,
+       1 AS boosted,
+       0 AS off_preference,
+       0 AS fits_filters
+     FROM users u
+     LEFT JOIN profiles p ON p.user_id = u.id
+     WHERE u.id != ?
+       AND u.deleted_at IS NULL
+       AND u.deactivated_at IS NULL
+       AND (p.age IS NULL OR p.age >= ${MIN_AGE})
+       AND u.id IN (SELECT b.user_id FROM boosts b WHERE b.ends_at > UTC_TIMESTAMP(6))
+       AND u.id NOT IN (SELECT blocked_id FROM blocks WHERE blocker_id = ?)
+       AND u.id NOT IN (SELECT blocker_id FROM blocks WHERE blocked_id = ?)
+       AND u.id NOT IN (SELECT target_id FROM match_decisions
+                         WHERE actor_id = ? AND decision = 'pass'
+                           AND updated_at > NOW() - INTERVAL ${PASS_RETURN_DAYS} DAY)
+     ORDER BY (SELECT MAX(b.ends_at) FROM boosts b WHERE b.user_id = u.id) DESC
+     LIMIT ${Math.max(1, Math.min(50, Number(limit) || 10))}`,
+    [userId, userId, userId, userId],
+  );
+  if (!candidates.length) return [];
+  for (const candidate of candidates) {
+    candidate.gun = kundliService.gunBadge(me, candidate);
+  }
+  return toMatches(candidates);
 }
 
 /**
@@ -722,6 +771,7 @@ module.exports = {
   setExperienceMode,
   markOnboardingComplete,
   findMatches,
+  findBoostedMembers,
   saveKundli,
   kundliWith,
 };

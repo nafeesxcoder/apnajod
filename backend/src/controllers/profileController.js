@@ -148,6 +148,12 @@ const discoverMatches = asyncHandler(async (req, res) => {
   const matches = await profileService.findMatches(req.user.id, limit, String(req.query.filter || "all"));
   res.json({ ok: true, matches });
 });
+/** The members whose boost is running now, for the Home row. */
+const boostedMembers = asyncHandler(async (req, res) => {
+  res.set("Cache-Control", "no-store, no-cache, must-revalidate, private");
+  const matches = await profileService.findBoostedMembers(req.user.id, 10);
+  res.json({ ok: true, matches });
+});
 /** My Rashi, Nakshatra, Manglik and (Premium) the lowest Gun score to show. */
 const updateKundli = asyncHandler(async (req, res) => {
   res.json({ ok: true, kundli: await profileService.saveKundli(req.user.id, req.body || {}) });
@@ -191,4 +197,5 @@ module.exports = {
   updateExperienceMode,
   completeOnboarding,
   discoverMatches,
+  boostedMembers,
 };

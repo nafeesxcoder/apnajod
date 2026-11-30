@@ -57,6 +57,7 @@ export function HomeScreen({
   firstName = "",
   profilePhoto,
   accessToken,
+  boostedItems = [],
   crossedPaths,
   openDetail,
   onSparkRewarded,
@@ -64,6 +65,8 @@ export function HomeScreen({
 }: {
   preview: boolean;
   items: Match[];
+  /** Members whose boost is running now (from the server, not the deck). */
+  boostedItems?: Match[];
   matchLoadState: MemberMatchLoadState;
   matchingPoolStatus: MatchingPoolStatusView | null;
   onRetryMatches: () => void;
@@ -312,7 +315,7 @@ export function HomeScreen({
 
             {!preview && (
               <Reveal delay={120}>
-                <BoostedRow members={items.filter((m) => m.boosted).slice(0, 10)} onOpen={openDetail} />
+                <BoostedRow members={boostedItems.slice(0, 10)} onOpen={openDetail} />
               </Reveal>
             )}
 

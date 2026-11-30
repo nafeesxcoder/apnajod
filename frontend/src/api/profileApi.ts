@@ -97,6 +97,10 @@ export const profileApi = {
   async discoverMatches(accessToken: string, limit = 20, filter: "all" | "active" | "new" = "all") {
     return authFetch(`/profile/discover?limit=${limit}&filter=${filter}`, accessToken);
   },
+  /** The members whose boost is running now, for the Home row. */
+  async boostedMembers(accessToken: string) {
+    return authFetch("/profile/boosted", accessToken);
+  },
   async updateProfile(
     accessToken: string,
     input: {

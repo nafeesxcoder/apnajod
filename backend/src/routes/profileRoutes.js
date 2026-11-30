@@ -6,6 +6,7 @@ const router = express.Router();
 router.use(requireAuth);
 router.get("/me", profileController.getMyProfile);
 router.get("/discover", profileController.discoverMatches);
+router.get("/boosted", profileController.boostedMembers);
 router.get("/daily-picks", profileController.getDailyPicks);
 router.get("/referrals", profileController.getReferrals);
 router.get("/me/export", profileController.exportMyData);

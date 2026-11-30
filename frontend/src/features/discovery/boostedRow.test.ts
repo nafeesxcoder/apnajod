@@ -19,7 +19,7 @@ describe("Boosted members row on Home", () => {
   });
 
   it("Home feeds it only boosted members", () => {
-    expect(home).toContain("items.filter((m) => m.boosted).slice(0, 10)");
+    expect(home).toContain("members={boostedItems.slice(0, 10)}");
     expect(home).not.toContain("<DailyPicksRow");
   });
 
