@@ -1,17 +1,17 @@
-import { useEffect, useState } from "react";
-import { Platform, Pressable, Text, Vibration, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { Modal, Platform, Pressable, Text, Vibration, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { callApi } from "../../api/callApi";
 import { chatApi } from "../../api/chatApi";
 import { getChatSocket } from "../../api/chatSocket";
-import { PremiumIcon } from "../../components/premium/PremiumIcon";
 import { matchFromSocialUser } from "../../domain/socialMatch";
-import { chatStyles } from "../../theme/appStyles";
-import { colors, fonts, radius } from "../../theme";
+import { fonts } from "../../theme";
 import type { ChatMessage } from "../../storage";
 import { callSession, useCallSession } from "./callSession";
+import { onShowIncomingCall } from "./incomingCallBus";
 import { ringtone } from "./ringtones/ringtone";
 
 type Incoming = {
@@ -28,14 +28,42 @@ const REPLIES = [
   "Call me later, please.",
 ];
 
+const ACCEPT_GREEN = "#1FA971";
+const DECLINE_RED = "#E5484D";
+
+function CallButton({
+  icon,
+  label,
+  color,
+  hangUp,
+  onPress,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  color: string;
+  hangUp?: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={{ alignItems: "center", gap: 8 }}>
+      <View style={{ width: 74, height: 74, borderRadius: 37, backgroundColor: color, alignItems: "center", justifyContent: "center" }}>
+        <Ionicons name={icon} size={30} color="#FFFFFF" style={hangUp ? { transform: [{ rotate: "135deg" }] } : undefined} />
+      </View>
+      <Text style={{ fontFamily: fonts.bodySemi, fontSize: 14, color: "#FFFFFF" }}>{label}</Text>
+    </Pressable>
+  );
+}
+
 /**
- * An incoming call, wherever you are in the app: it rings, shows the banner
- * at the top and stays on the screen you were on. Accepting opens the call
- * over that screen; nothing redirects you to the chat thread.
+ * An incoming call, wherever you are in the app: a full-screen call screen
+ * that rings, with Reply, Decline and Accept. Opening it from the call
+ * notification (or tapping Accept there) goes through the same screen.
  */
 export function IncomingCallHost({ accessToken }: { accessToken: string }) {
   const [incoming, setIncoming] = useState<Incoming | null>(null);
   const [replyOpen, setReplyOpen] = useState(false);
+  const autoAcceptRef = useRef(false);
+  const acceptRef = useRef<() => void>(() => undefined);
   const session = useCallSession();
   const insets = useSafeAreaInsets();
   const busy = !!session.mode;
@@ -81,6 +109,20 @@ export function IncomingCallHost({ accessToken }: { accessToken: string }) {
     };
   }, [accessToken]);
 
+  // A call from a notification: show it here (Accept picks up at once).
+  useEffect(
+    () =>
+      onShowIncomingCall((payload) => {
+        if (payload.autoAccept) autoAcceptRef.current = true;
+        setIncoming((current) =>
+          current?.id === payload.callId
+            ? current
+            : { id: payload.callId, callerId: payload.callerId, callerName: payload.callerName, mode: payload.mode },
+        );
+      }),
+    [],
+  );
+
   useEffect(() => {
     if (!incomingId || busy) return;
     const ring = ringtone.startRinging();
@@ -94,6 +136,12 @@ export function IncomingCallHost({ accessToken }: { accessToken: string }) {
       if (Platform.OS === "web" && typeof navigator !== "undefined" && navigator.vibrate) navigator.vibrate(0);
       else if (Platform.OS !== "web") Vibration.cancel();
     };
+  }, [incomingId, busy]);
+
+  useEffect(() => {
+    if (!incomingId || busy || !autoAcceptRef.current) return;
+    autoAcceptRef.current = false;
+    acceptRef.current();
   }, [incomingId, busy]);
 
   if (!incoming || busy) return null;
@@ -135,95 +183,92 @@ export function IncomingCallHost({ accessToken }: { accessToken: string }) {
     });
     close();
   };
+  acceptRef.current = accept;
+
+  const callerName = incoming.callerName || "Someone";
+  const initial = callerName.charAt(0).toUpperCase();
 
   return (
-    <View
-      accessibilityRole="alert"
-      style={{ position: "absolute", top: insets.top + 8, left: 10, right: 10, zIndex: 1000 }}
+    <Modal
+      visible
+      transparent={false}
+      animationType="slide"
+      presentationStyle="fullScreen"
+      onRequestClose={() => decline()}
     >
-      <View style={[chatStyles.incomingCall, { borderRadius: radius.md, borderWidth: 1, borderColor: colors.line }]}>
-        <PremiumIcon
-          name={incoming.mode === "video" ? "videocam" : "call"}
-          tone="ruby"
-          size={40}
-          iconSize={19}
-        />
-        <View style={{ flex: 1 }}>
-          <Text style={chatStyles.incomingCallTitle}>Incoming {incoming.mode} call</Text>
-          <Text style={chatStyles.incomingCallBody}>{incoming.callerName || "Someone"}</Text>
-        </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Reply with a message"
-          onPress={() => setReplyOpen((open) => !open)}
-          style={chatStyles.callDecline}
-        >
-          <Ionicons name="chatbubble-ellipses" size={17} color={colors.text} />
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Decline call"
-          onPress={() => decline()}
-          style={chatStyles.callDecline}
-        >
-          <Ionicons name="call" size={17} color={colors.danger} />
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Accept call"
-          onPress={accept}
-          style={chatStyles.callAccept}
-        >
-          <Ionicons name="call" size={17} color={colors.textInverse} />
-        </Pressable>
-      </View>
-      {replyOpen && (
-        <View
-          style={{
-            marginTop: 8,
-            borderRadius: radius.lg,
-            borderWidth: 1,
-            borderColor: colors.line,
-            backgroundColor: colors.surface,
-            overflow: "hidden",
-          }}
-        >
-          <Text
+      <LinearGradient
+        colors={["#B0245F", "#1E1B4B"]}
+        start={{ x: 0.5, y: 0 }}
+        end={{ x: 0.5, y: 1 }}
+        style={{
+          flex: 1,
+          alignItems: "center",
+          justifyContent: "space-between",
+          paddingTop: insets.top + 56,
+          paddingBottom: insets.bottom + 48,
+          paddingHorizontal: 24,
+        }}
+      >
+        <View accessibilityRole="alert" style={{ alignItems: "center", gap: 14 }}>
+          <View
             style={{
-              fontFamily: fonts.bodyBold,
-              fontSize: 14,
-              color: colors.text,
-              paddingHorizontal: 14,
-              paddingVertical: 12,
-              borderBottomWidth: 1,
-              borderBottomColor: colors.line,
+              width: 150,
+              height: 150,
+              borderRadius: 75,
+              backgroundColor: "rgba(255,255,255,0.18)",
+              borderWidth: 2,
+              borderColor: "rgba(255,255,255,0.5)",
+              alignItems: "center",
+              justifyContent: "center",
             }}
           >
-            Reply with a message
+            <Text style={{ fontFamily: fonts.display, fontSize: 60, color: "#FFFFFF" }}>{initial}</Text>
+          </View>
+          <Text style={{ fontFamily: fonts.display, fontSize: 32, color: "#FFFFFF" }}>{callerName}</Text>
+          <Text style={{ fontFamily: fonts.body, fontSize: 16, color: "#FBE3EE" }}>
+            Incoming {incoming.mode} call
           </Text>
-          {REPLIES.map((line, index) => (
-            <Pressable
-              key={line}
-              accessibilityRole="button"
-              accessibilityLabel={`Send reply: ${line}`}
-              onPress={() => decline(line)}
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                gap: 10,
-                paddingHorizontal: 14,
-                paddingVertical: 13,
-                borderBottomWidth: index < REPLIES.length - 1 ? 1 : 0,
-                borderBottomColor: colors.lineSoft,
-              }}
-            >
-              <Ionicons name="chatbubble-outline" size={16} color={colors.accent} />
-              <Text style={{ flex: 1, fontFamily: fonts.body, fontSize: 14, color: colors.text }}>{line}</Text>
-              <Ionicons name="send" size={16} color={colors.primary} />
-            </Pressable>
-          ))}
         </View>
-      )}
-    </View>
+
+        {replyOpen ? (
+          <View style={{ width: "100%", gap: 8 }}>
+            <Text style={{ fontFamily: fonts.bodyBold, fontSize: 15, color: "#FFFFFF", textAlign: "center", marginBottom: 4 }}>
+              Reply with a message
+            </Text>
+            {REPLIES.map((line) => (
+              <Pressable
+                key={line}
+                accessibilityRole="button"
+                accessibilityLabel={`Send reply: ${line}`}
+                onPress={() => decline(line)}
+                style={{
+                  paddingHorizontal: 16,
+                  paddingVertical: 13,
+                  borderRadius: 16,
+                  backgroundColor: "rgba(255,255,255,0.16)",
+                  borderWidth: 1,
+                  borderColor: "rgba(255,255,255,0.3)",
+                }}
+              >
+                <Text style={{ fontFamily: fonts.body, fontSize: 15, color: "#FFFFFF" }}>{line}</Text>
+              </Pressable>
+            ))}
+          </View>
+        ) : (
+          <View style={{ width: "100%" }} />
+        )}
+
+        <View style={{ width: "100%", flexDirection: "row", justifyContent: "space-around" }}>
+          <CallButton
+            icon="chatbubble-ellipses"
+            label="Reply"
+            color="rgba(255,255,255,0.22)"
+            onPress={() => setReplyOpen((open) => !open)}
+          />
+          <CallButton icon="call" label="Decline" color={DECLINE_RED} hangUp onPress={() => decline()} />
+          <CallButton icon={incoming.mode === "video" ? "videocam" : "call"} label="Accept" color={ACCEPT_GREEN} onPress={accept} />
+        </View>
+      </LinearGradient>
+    </Modal>
   );
 }

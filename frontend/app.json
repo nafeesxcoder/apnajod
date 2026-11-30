@@ -94,7 +94,8 @@
         "expo-notifications",
         {
           "icon": "./assets/notification-icon.png",
-          "color": "#B0245F"
+          "color": "#B0245F",
+          "sounds": ["./assets/sounds/ringtones/classic.mp3"]
         }
       ],
       [

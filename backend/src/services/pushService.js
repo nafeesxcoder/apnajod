@@ -76,6 +76,7 @@ async function removeDeviceToken(userId, token) {
 function expoMessages(tokens, payload) {
   const { title, body, data, ...rest } = payload || {};
   const extra = { ...(data && typeof data === "object" ? data : {}), ...rest };
+  const isCall = extra.type === "incoming_call";
   return tokens.map((to) => ({
     to,
     title: title || "Apnajoda",
@@ -84,7 +85,10 @@ function expoMessages(tokens, payload) {
     // A chat set to Silent: no sound, on Android's quiet channel.
     sound: extra.silent ? null : "default",
     priority: "high",
-    channelId: extra.silent ? "quiet" : "default",
+    // A call rings on its own channel, with Accept, Decline and Reply on the
+    // notification. A call that is not picked up in a minute is dropped.
+    channelId: isCall ? "calls" : extra.silent ? "quiet" : "default",
+    ...(isCall ? { categoryId: "incoming_call", ttl: 60 } : {}),
   }));
 }
 

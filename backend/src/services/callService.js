@@ -116,7 +116,9 @@ async function startCall(conversationId, callerId, mode) {
       body: mode === "video" ? "Incoming video call" : "Incoming audio call",
       type: "incoming_call",
       callId: id,
-      mode,
+      callerId,
+      callerName,
+      mode: mode === "video" ? "video" : "audio",
     })
     .catch(() => undefined);
   return {

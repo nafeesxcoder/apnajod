@@ -2,7 +2,11 @@ import { Platform } from "react-native";
 import Constants from "expo-constants";
 import * as Notifications from "expo-notifications";
 
+import { callApi } from "../../api/callApi";
+import { chatApi } from "../../api/chatApi";
 import { pushApi } from "../../api/pushApi";
+import { showIncomingCall } from "../../features/chat/incomingCallBus";
+import type { ChatMessage } from "../../storage";
 import { pushTarget, type PushTargets } from "./pushTarget";
 
 export { pushTarget, type PushTargets } from "./pushTarget";
@@ -43,6 +47,15 @@ export function startNativePush(accessToken: string, targets: PushTargets): () =
           vibrationPattern: [0, 250, 200, 250],
           lightColor: "#B81C3C",
         });
+        // A call rings on its own channel, loud, with the ringtone and buzz.
+        await Notifications.setNotificationChannelAsync("calls", {
+          name: "Calls",
+          importance: Notifications.AndroidImportance.MAX,
+          sound: "classic",
+          vibrationPattern: [0, 400, 200, 400],
+          lightColor: "#B81C3C",
+          lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+        });
         // A chat set to Silent: shows like any other, without a sound.
         await Notifications.setNotificationChannelAsync("quiet", {
           name: "Quiet chats",
@@ -52,6 +65,17 @@ export function startNativePush(accessToken: string, targets: PushTargets): () =
           enableVibrate: false,
         });
       }
+      // The buttons on an incoming call's notification (Accept, Decline, Reply).
+      await Notifications.setNotificationCategoryAsync("incoming_call", [
+        { identifier: "accept", buttonTitle: "Accept", options: { opensAppToForeground: true } },
+        { identifier: "decline", buttonTitle: "Decline", options: { opensAppToForeground: false, isDestructive: true } },
+        {
+          identifier: "reply",
+          buttonTitle: "Reply",
+          textInput: { submitButtonTitle: "Send", placeholder: "Type a reply" },
+          options: { opensAppToForeground: false },
+        },
+      ]).catch(() => undefined);
       let { status } = await Notifications.getPermissionsAsync();
       if (status !== "granted") status = (await Notifications.requestPermissionsAsync()).status;
       if (status !== "granted" || !live) return;
@@ -67,12 +91,47 @@ export function startNativePush(accessToken: string, targets: PushTargets): () =
     }
   })();
 
-  const tapped = Notifications.addNotificationResponseReceivedListener((response) =>
-    open(response.notification.request.content.data),
-  );
+  // A call notification: Accept or a tap opens the call screen (Accept picks
+  // up at once); Decline and Reply turn the call down, Reply with a message.
+  const handleResponse = (response: Notifications.NotificationResponse) => {
+    const content = response.notification.request.content;
+    const data = (content.data ?? {}) as Record<string, unknown>;
+    if (data.type !== "incoming_call") {
+      open(data);
+      return;
+    }
+    const callId = String(data.callId ?? "");
+    const callerId = String(data.callerId ?? "");
+    if (!callId) return;
+    const action = response.actionIdentifier;
+    if (action === "decline" || action === "reply") {
+      void callApi.respond(accessToken, callId, false).catch(() => undefined);
+      const text = (response as { userText?: string }).userText?.trim();
+      if (action === "reply" && text && callerId) {
+        const message: ChatMessage = {
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          type: "text",
+          text,
+          createdAt: Date.now(),
+          status: "sent",
+        };
+        void chatApi.sendMessage(accessToken, callerId, message).catch(() => undefined);
+      }
+      return;
+    }
+    showIncomingCall({
+      callId,
+      callerId,
+      callerName: String(data.callerName || content.title || "Someone"),
+      mode: data.mode === "video" ? "video" : "audio",
+      autoAccept: action === "accept",
+    });
+  };
+
+  const tapped = Notifications.addNotificationResponseReceivedListener(handleResponse);
   Notifications.getLastNotificationResponseAsync()
     .then((response) => {
-      if (live && response) open(response.notification.request.content.data);
+      if (live && response) handleResponse(response);
     })
     .catch(() => undefined);
 
