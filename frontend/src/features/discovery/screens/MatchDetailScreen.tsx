@@ -22,7 +22,6 @@ import { MASTER_HOBBIES } from "../../onboarding/screens/ProfileSetupScreen";
 import { TrustBadge } from "../../../components/TrustBadge";
 import { GunBadge } from "../../kundli/KundliSheet";
 import { IntentSection } from "../../../components/IntentBadges";
-import { InfoCard } from "../../../components/InfoCard";
 import { GlowPulse, HeartBeat, PressScale, Reveal } from "../../../components/motion";
 
 const MAX_WIDTH = 720;
@@ -395,8 +394,10 @@ export function MatchDetailScreen({
                 </TouchableOpacity>
               </View>
 
+              {/* About is a plain section, the same as on your own Profile. */}
               <Reveal delay={80} style={{ marginTop: 24 }}>
-                <InfoCard title="About me">
+                <View style={{ paddingHorizontal: 4, gap: 8 }}>
+                  <Text style={{ fontFamily: fonts.display, fontSize: typeScale.section, color: palette.ink }}>About</Text>
                   <Text
                     style={{
                       fontSize: 15,
@@ -407,7 +408,7 @@ export function MatchDetailScreen({
                   >
                     {bio || "No bio yet."}
                   </Text>
-                </InfoCard>
+                </View>
               </Reveal>
 
               <Reveal delay={140}>

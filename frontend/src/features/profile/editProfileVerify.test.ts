@@ -27,11 +27,14 @@ describe('Edit profile: username and selfie verification', () => {
 });
 
 describe('Navy x Crimson on the profile screens', () => {
-  it('About is a plain section on both profiles; Looking for stays a card', () => {
-    expect(read('src/features/profile/screens/ProfileScreen.tsx')).not.toContain('<InfoCard title="About');
-    expect(read('src/features/social/screens/PersonScreen.tsx')).not.toContain('<InfoCard title="About');
-    for (const file of ['src/features/discovery/screens/MatchDetailScreen.tsx']) {
-      expect(read(file), file).toContain('<InfoCard title="About');
+  it('About is a plain section on every profile (yours and other people\'s); Looking for stays a card', () => {
+    for (const file of [
+      'src/features/profile/screens/ProfileScreen.tsx',
+      'src/features/social/screens/PersonScreen.tsx',
+      'src/features/discovery/screens/MatchDetailScreen.tsx',
+    ]) {
+      expect(read(file), file).not.toContain('<InfoCard title="About');
+      expect(read(file), file).not.toContain('title="About me"');
     }
     expect(read('src/components/IntentBadges.tsx')).toContain('<GlassCard title="Looking for"');
   });
