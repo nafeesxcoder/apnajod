@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Animated, Easing, Image, Pressable, Text, View, useWindowDimensions } from "react-native";
 import { Modal } from "../../components/BackModal";
 import { Ionicons } from "@expo/vector-icons";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { safetyApi } from "../../api/safetyApi";
 import { storyApi, type StoryPerson } from "../../api/storyApi";
@@ -48,6 +49,7 @@ export function StoryViewer({
   onDeleted: (storyId: string) => void;
 }) {
   const height = useVisibleHeight();
+  const insets = useSafeAreaInsets();
   const [p, setP] = useState(0);
   const [s, setS] = useState(0);
   // Width of one progress segment, measured once it is laid out.
@@ -310,7 +312,7 @@ export function StoryViewer({
             )}
 
             {/* Top: one bar per story, then who and when. */}
-            <View style={{ position: "absolute", top: 0, left: 0, right: 0, paddingTop: 10, paddingHorizontal: 8, gap: 10 }}>
+            <View style={{ position: "absolute", top: 0, left: 0, right: 0, paddingTop: insets.top + 14, paddingHorizontal: 8, gap: 10 }}>
               <View style={{ flexDirection: "row", gap: 4 }}>
                 {stories.map((item, index) => (
                   <View

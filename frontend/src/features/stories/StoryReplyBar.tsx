@@ -136,7 +136,7 @@ export function StoryReplyBar({
   );
   const boxStyle = {
     flex: 1,
-    minHeight: 46,
+    minHeight: 48,
     borderRadius: 23,
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.75)",
@@ -149,7 +149,7 @@ export function StoryReplyBar({
     return (
       <View
         pointerEvents="box-none"
-        style={{ position: "absolute", left: 0, right: 0, bottom: insets.bottom + 6, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12 }}
+        style={{ position: "absolute", left: 0, right: 0, bottom: insets.bottom + 16, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 8 }}
       >
         <Pressable
           accessibilityRole="button"
@@ -194,7 +194,7 @@ export function StoryReplyBar({
       behavior={keyboardBehavior}
       style={{ position: "absolute", left: 0, right: 0, bottom: 0, top: 0, justifyContent: "flex-end" }}
     >
-      <View style={{ paddingHorizontal: 12, paddingBottom: insets.bottom + 10, gap: 10 }}>
+      <View style={{ paddingHorizontal: 8, paddingBottom: insets.bottom + 16, gap: 10 }}>
         {state === "sent" && (
           <Text style={{ alignSelf: "center", fontFamily: fonts.bodySemi, fontSize: 13, color: "#FFFFFF", backgroundColor: "rgba(0,0,0,0.55)", paddingHorizontal: 14, paddingVertical: 6, borderRadius: 14 }}>
             Sent
