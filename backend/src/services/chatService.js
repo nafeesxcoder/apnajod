@@ -505,9 +505,13 @@ async function sendMessage(peerId, userId, message, options = {}) {
       conversationId: addressFor(participants, recipientId),
       message: rowToMessage(row, recipientId),
     });
-    notifyRecipient(conversationId, userId, recipientId, stored, options).catch(
-      () => undefined,
-    );
+    // A call note (missed, declined) shows in the chat without a push: the
+    // call itself already rang and was notified.
+    if (!options.quiet) {
+      notifyRecipient(conversationId, userId, recipientId, stored, options).catch(
+        () => undefined,
+      );
+    }
   }
   return stored;
 }

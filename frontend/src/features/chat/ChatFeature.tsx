@@ -4028,6 +4028,27 @@ function ChatBubble({
       paddingVertical: 8,
     },
   ];
+  // A missed or declined call is a line in the middle of the chat, like WhatsApp's call log.
+  if (message.type === "call" && message.call) {
+    const video = message.call.mode === "video";
+    const declined = message.call.outcome === "declined";
+    const when = new Date(message.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    return (
+      <View style={{ alignItems: "center", marginVertical: 10 }}>
+        <View
+          accessibilityRole="text"
+          accessibilityLabel={`${declined ? "Declined" : "Missed"} ${video ? "video" : "audio"} call, ${when}`}
+          style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 16, backgroundColor: "rgba(20,32,46,0.08)" }}
+        >
+          <Ionicons name={video ? "videocam" : "call"} size={14} color={declined ? "#5B5478" : "#B0245F"} />
+          <Text style={{ fontFamily: fonts.bodySemi, fontSize: 12, color: declined ? "#5B5478" : "#B0245F" }}>
+            {declined ? "Declined" : "Missed"} {video ? "video" : "audio"} call
+          </Text>
+          <Text style={{ fontFamily: fonts.body, fontSize: 11, color: "#8A8AA0" }}>{when}</Text>
+        </View>
+      </View>
+    );
+  }
   // A screenshot notice is a line in the middle of the chat, not a bubble.
   if (message.screenshotNotice) {
     return (

@@ -130,6 +130,29 @@ async function startCall(conversationId, callerId, mode) {
   };
 }
 
+/**
+ * A call that was not picked up (missed, or declined) is left in the chat
+ * as a line, like WhatsApp's call log, so both people can see it later.
+ */
+async function postCallNote(call, outcome) {
+  const text = `${outcome === "declined" ? "Declined" : "Missed"} ${call.mode === "video" ? "video" : "audio"} call`;
+  try {
+    await chatService.sendMessage(
+      call.callee_id,
+      call.caller_id,
+      {
+        id: crypto.randomUUID(),
+        type: "call",
+        text,
+        call: { outcome, mode: call.mode === "video" ? "video" : "audio" },
+      },
+      { quiet: true },
+    );
+  } catch {
+    // The call itself already happened; a failed note must not break it.
+  }
+}
+
 async function respondToCall(callId, userId, accept) {
   const call = await getCallOr404(callId, userId);
   if (call.callee_id !== userId) {
@@ -140,6 +163,7 @@ async function respondToCall(callId, userId, accept) {
   if (call.status !== "ringing") return { id: callId, status: call.status };
   const status = accept ? "accepted" : "declined";
   await query("UPDATE calls SET status = ? WHERE id = ?", [status, callId]);
+  if (!accept) await postCallNote(call, "declined");
   // The caller is sitting on a ringing screen: tell them which way it went
   // rather than leaving them to find out by polling.
   realtime.emitToUser(call.caller_id, "call:responded", {
@@ -152,10 +176,13 @@ async function respondToCall(callId, userId, accept) {
 async function endCall(callId, userId, reason) {
   const call = await getCallOr404(callId, userId);
   if (call.status === "ended") return { id: callId, status: "ended" };
+  // Hung up while it was still ringing: nobody picked up, so it is a missed call.
+  const missed = call.status === "ringing";
   await query(
     "UPDATE calls SET status = 'ended', ended_at = NOW(6), ended_reason = ? WHERE id = ?",
     [reason || "hangup", callId],
   );
+  if (missed) await postCallNote(call, "missed");
   const other = call.caller_id === userId ? call.callee_id : call.caller_id;
   realtime.emitToUser(other, "call:ended", {
     callId,

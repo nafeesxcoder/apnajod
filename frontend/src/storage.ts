@@ -29,7 +29,9 @@ export type ChatMessage = {
   id: string;
   senderId?: string;
   mine?: boolean;
-  type: 'text' | 'image' | 'gif' | 'rose' | 'date' | 'snap' | 'sticker' | 'voice' | 'location' | 'document' | 'game' | 'poll' | 'contact' | 'festival' | 'ludo';
+  type: 'text' | 'image' | 'gif' | 'rose' | 'date' | 'snap' | 'sticker' | 'voice' | 'location' | 'document' | 'game' | 'poll' | 'contact' | 'festival' | 'ludo' | 'call';
+  /** A call that was missed or declined: a line in the chat (like the call log). */
+  call?: { outcome: 'missed' | 'declined'; mode: 'audio' | 'video' };
   /** A poll: the question, 2-4 options, the counts and your own vote (from the server). */
   poll?: { question: string; options: string[]; counts?: number[]; myVote?: number | null };
   /** A contact card: a name and a number to call or message. */
