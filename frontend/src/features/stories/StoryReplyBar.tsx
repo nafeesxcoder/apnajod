@@ -251,29 +251,25 @@ export function StoryReplyBar({
 
 /**
  * Your own story, with Instagram's row at the bottom - activity (who saw and
- * liked it), share, boost, highlight, mention and more - in one glass dock.
+ * liked it), share, mention and more - in one glass dock.
  */
 export function OwnStoryBar({
   mediaUrl,
   onActivity,
+  onMention,
   onMore,
 }: {
   mediaUrl?: string;
   onActivity: () => void;
+  /** Mention someone in this story (it is already up). */
+  onMention: () => void;
   onMore: () => void;
 }) {
   const insets = useSafeAreaInsets();
-  const notYet = (what: string) => Alert.alert(what, `${what} abhi app mein nahi hai. Jaldi aayega.`);
   const items: { icon: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void }[] = [
     { icon: "people-outline", label: "Activity", onPress: onActivity },
     { icon: "paper-plane-outline", label: "Share to", onPress: () => void shareStory(mediaUrl) },
-    {
-      icon: "trending-up-outline",
-      label: "Boost",
-      onPress: () => Alert.alert("Boost", "Boost ka option Premium screen par hai: Profile → See plans."),
-    },
-    { icon: "heart-circle-outline", label: "Highlight", onPress: () => notYet("Highlight") },
-    { icon: "at-outline", label: "Mention", onPress: () => notYet("Mention") },
+    { icon: "at-outline", label: "Mention", onPress: onMention },
     { icon: "ellipsis-horizontal", label: "More", onPress: onMore },
   ];
   return (

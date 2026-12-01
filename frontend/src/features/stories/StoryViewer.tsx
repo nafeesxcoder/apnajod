@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Animated, Easing, Image, Pressable, Text, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, Alert, Animated, Easing, Image, Pressable, Text, View, useWindowDimensions } from "react-native";
 import { Modal } from "../../components/BackModal";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
@@ -7,7 +7,7 @@ import { GlassIconButton } from "./StoryGlass";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { safetyApi } from "../../api/safetyApi";
-import { storyApi, type StoryPerson } from "../../api/storyApi";
+import { storyApi, type StoryPerson, type StorySticker } from "../../api/storyApi";
 import { fonts, palette } from "../../theme";
 import { Avatar, REPORT_REASONS, Sheet, useVisibleHeight } from "../posts/PostSheets";
 import { timeAgo } from "../posts/postFormat";
@@ -16,6 +16,7 @@ import { markSeen } from "./storySeen";
 import { storySeconds } from "./music/clip";
 import { LiveSticker } from "./LiveSticker";
 import { AnswerSheet, ResponsesSheet } from "./StoryResponses";
+import { MentionSheet } from "./editor/MentionSheet";
 import { OwnStoryBar, StoryReplyBar } from "./StoryReplyBar";
 import { setStoryLiked } from "./storyStore";
 import { CLOSE_GREEN } from "./CloseFriendsSheet";
@@ -68,6 +69,9 @@ export function StoryViewer({
   const [asking, setAsking] = useState<{ storyId: string; stickerId: string; prompt: string } | null>(null);
   const [responsesFor, setResponsesFor] = useState<string | null>(null);
   const [replying, setReplying] = useState(false);
+  // Your story's mention sheet, and the mentions you added since it went up (shown at once).
+  const [mentionOpen, setMentionOpen] = useState(false);
+  const [added, setAdded] = useState<Record<string, StorySticker[]>>({});
   const progress = useRef(new Animated.Value(0)).current;
   const done = useRef(0);
   useEffect(() => {
@@ -79,6 +83,7 @@ export function StoryViewer({
   const person = open ? people[p] : undefined;
   const stories = person?.stories ?? [];
   const story = stories[s];
+  const stickersNow: StorySticker[] = story ? [...(story.stickers ?? []), ...(added[story.id] ?? [])] : [];
 
   /** A person's stories start at the first one you have not seen. */
   const firstUnseen = (index: number) => {
@@ -240,7 +245,7 @@ export function StoryViewer({
 
             {/* Poll, question, @mention and song stickers - live, so they can be tapped (and the words move).
                 They sit where they were put on the 9:16 story, which is shown whole. */}
-            {loaded && !!story.stickers?.length && (() => {
+            {loaded && !!stickersNow.length && (() => {
               const fw = Math.min(screenWidth, height * FRAME_ASPECT);
               const fh = fw / FRAME_ASPECT;
               return (
@@ -248,7 +253,7 @@ export function StoryViewer({
                   pointerEvents="box-none"
                   style={{ position: "absolute", left: (screenWidth - fw) / 2, top: (height - fh) / 2, width: fw, height: fh }}
                 >
-                  {story.stickers!.map((sticker) => {
+                  {stickersNow.map((sticker) => {
                     const key = `${story.id}|${sticker.id}`;
                     const result = sticker.kind === "poll" ? results[key] ?? { counts: sticker.counts ?? [0, 0], myVote: sticker.myVote ?? null } : null;
                     return (
@@ -299,7 +304,7 @@ export function StoryViewer({
 
             {/* Your own story: who liked it, who voted and the answers. */}
             {loaded && person?.mine && (
-              <OwnStoryBar mediaUrl={story.mediaUrl} onActivity={() => setResponsesFor(story.id)} onMore={() => setMenu(true)} />
+              <OwnStoryBar mediaUrl={story.mediaUrl} onActivity={() => setResponsesFor(story.id)} onMention={() => setMentionOpen(true)} onMore={() => setMenu(true)} />
             )}
 
             {/* Someone else's story: reply or react in chat. */}
@@ -432,9 +437,26 @@ export function StoryViewer({
       </Sheet>
 
       <AnswerSheet target={asking} accessToken={accessToken} onClose={() => setAsking(null)} />
+      {person?.mine && story && (
+        <MentionSheet
+          visible={mentionOpen}
+          accessToken={accessToken}
+          onClose={() => setMentionOpen(false)}
+          onPick={(user) => {
+            setMentionOpen(false);
+            const storyId = story.id;
+            storyApi
+              .mention(accessToken, storyId, user.userId)
+              .then((sticker) => {
+                if (sticker) setAdded((a) => ({ ...a, [storyId]: [...(a[storyId] ?? []), sticker] }));
+              })
+              .catch((e: any) => Alert.alert("Mention", e?.message || "Could not add the mention."));
+          }}
+        />
+      )}
       <ResponsesSheet
         storyId={responsesFor}
-        stickers={story?.stickers ?? []}
+        stickers={stickersNow}
         accessToken={accessToken}
         onClose={() => setResponsesFor(null)}
       />

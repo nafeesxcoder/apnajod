@@ -222,6 +222,50 @@ async function answer(viewerId, storyId, stickerId, body) {
   return { ok: true };
 }
 
+/**
+ * A mention added to a story that is already up, with the same limits as a
+ * new story's stickers. Returns the list with the mention, or the same list
+ * (added: false) when that person is already mentioned on it.
+ */
+function appendMention(stickers, sticker) {
+  const mentions = stickers.filter((s) => s.kind === 'mention');
+  if (mentions.some((s) => s.userId === sticker.userId)) return { stickers, added: false };
+  if (mentions.length >= MAX_MENTIONS) throw fail(400, `You can mention up to ${MAX_MENTIONS} people.`);
+  if (stickers.length >= MAX_STICKERS) throw fail(400, 'This story has no room for another sticker.');
+  return { stickers: [...stickers, sticker], added: true };
+}
+
+/**
+ * Mentions someone in your story after it is up (you only). The same rules as
+ * when you share it: real members you have not blocked, and on a close-friends
+ * story only people on your list. They are told, as usual.
+ */
+async function addMention(ownerId, storyId, targetId) {
+  const [story] = await query(
+    'SELECT id, user_id, stickers, audience FROM stories WHERE id = ? AND user_id = ? AND expires_at > NOW(6)',
+    [String(storyId || ''), ownerId],
+  );
+  if (!story) throw fail(404, 'That story is not yours, or it has already gone.');
+  const target = String(targetId || '').slice(0, 36);
+  if (!target || target === ownerId) throw fail(400, 'Choose someone else to mention.');
+  if (story.audience === 'close') {
+    const closeIds = await require('./closeFriendsService').ids(ownerId);
+    if (!closeIds.has(target)) throw fail(400, 'On a close-friends story you can only mention people on your list.');
+  }
+  const [real] = await keepRealMentions(ownerId, [{ kind: 'mention', userId: target }]);
+  if (!real) throw fail(404, 'That person cannot be mentioned right now.');
+  const [placed] = cleanStickers([
+    { id: crypto.randomUUID(), kind: 'mention', x: 0.5, y: 0.7, scale: 1, rotation: 0, userId: target, username: real.username },
+  ]);
+  if (!placed) throw fail(400, 'That mention could not be added.');
+  const { stickers, added } = appendMention(parse(story.stickers), placed);
+  if (added) {
+    await query('UPDATE stories SET stickers = ? WHERE id = ?', [JSON.stringify(stickers), story.id]);
+    await saveMentions(story.id, ownerId, [placed]);
+  }
+  return { ok: true, added, sticker: added ? placed : null };
+}
+
 const MEMBER = `u.id AS user_id, u.username,
   COALESCE(NULLIF(pr.first_name, ''), u.full_name, u.username) AS name,
   COALESCE(
@@ -395,6 +439,8 @@ module.exports = {
   visibleStory,
   vote,
   answer,
+  addMention,
+  appendMention,
   responses,
   withResults,
   parseStickers: parse,

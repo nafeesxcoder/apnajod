@@ -162,6 +162,15 @@ export const storyApi = {
     return authFetch(`/stories/${storyId}/answer`, accessToken, { method: "POST", body: JSON.stringify({ stickerId, body }) });
   },
 
+  /**
+   * Mentions someone in your story that is already up. They are told, as when
+   * you share a story with a mention. Null when they were already mentioned.
+   */
+  async mention(accessToken: string, storyId: string, userId: string): Promise<StorySticker | null> {
+    const data = await authFetch(`/stories/${storyId}/mention`, accessToken, { method: "POST", body: JSON.stringify({ userId }) });
+    return (data.sticker as StorySticker | null) ?? null;
+  },
+
   async responses(accessToken: string, storyId: string): Promise<StoryResponses> {
     const data = await authFetch(`/stories/${storyId}/responses`, accessToken);
     return { views: data.views || [], likes: data.likes || [], votes: data.votes || [], answers: data.answers || [] };

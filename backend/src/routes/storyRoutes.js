@@ -43,6 +43,7 @@ router.post('/:id/vote', storyController.voteStory);
 router.post('/:id/like', storyController.likeStory);
 router.post('/:id/view', storyController.viewStory);
 router.post('/:id/answer', answerLimiter, storyController.answerStory);
+router.post('/:id/mention', storyController.mentionStory);
 router.get('/:id/responses', storyController.storyResponses);
 
 module.exports = router;

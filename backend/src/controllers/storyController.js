@@ -56,6 +56,14 @@ const answerStory = asyncHandler(async (req, res) => {
   }
 });
 
+const mentionStory = asyncHandler(async (req, res) => {
+  try {
+    res.json(await stickerService.addMention(req.user.id, req.params.id, req.body.userId));
+  } catch (error) {
+    rethrow(error);
+  }
+});
+
 const likeStory = asyncHandler(async (req, res) => {
   try {
     res.json({ ok: true, ...(await stickerService.like(req.user.id, req.params.id, req.body.liked !== false)) });
@@ -136,4 +144,4 @@ module.exports = {
   restoreDeleted,
   getArchive,
   repostArchive,
-  deleteArchive, createStory, getTray, deleteStory, voteStory, answerStory, likeStory, viewStory, storyResponses };
+  deleteArchive, createStory, getTray, deleteStory, voteStory, answerStory, mentionStory, likeStory, viewStory, storyResponses };
