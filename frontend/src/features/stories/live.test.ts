@@ -36,7 +36,8 @@ describe("poll, question and @mention stickers", () => {
   it("show the owner who liked, voted and answered, only on their own story", () => {
     const viewer = read("StoryViewer.tsx");
     expect(viewer).toContain("{loaded && person?.mine && (");
-    expect(read("StoryResponses.tsx")).toContain("❤️ Likes · {data.likes.length}");
+    expect(read("StoryResponses.tsx")).toContain('title="Likes"');
+    expect(read("StoryResponses.tsx")).toContain("count={data.likes.length}");
     expect(read("StoryResponses.tsx")).toContain("Only you can see this. It goes with your story after 24 hours.");
   });
 });

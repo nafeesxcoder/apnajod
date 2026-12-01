@@ -38,7 +38,8 @@ describe("stories", () => {
     // "Seen by": one view per story, sent once, only for someone else's story.
     expect(api).toContain("/stories/${storyId}/view");
     expect(viewer).toContain("if (person && !person.mine && !viewSent.has(story.id)) {");
-    expect(read("StoryResponses.tsx")).toContain("👁 Seen by · {data.views.length}");
+    expect(read("StoryResponses.tsx")).toContain('title="Seen by"');
+    expect(read("StoryResponses.tsx")).toContain("count={data.views.length}");
   });
 
   it("labels your own story with who saw and liked it", async () => {
