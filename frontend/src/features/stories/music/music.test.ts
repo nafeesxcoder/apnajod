@@ -95,7 +95,8 @@ describe("story music", () => {
 
   it("lets viewers turn the sound off, and pauses the song with the story", () => {
     const viewer = read("../StoryViewer.tsx");
-    expect(viewer).toContain('accessibilityLabel={muted ? "Sound on" : "Sound off"}');
+    // The sound button is a glass icon button; its label is the same "Sound on" / "Sound off".
+    expect(viewer).toContain('label={muted ? "Sound on" : "Sound off"}');
     expect(viewer).toContain("if (paused) clip.current.pause();");
     expect(viewer).toContain("duration: storySeconds(story) * 1000");
   });

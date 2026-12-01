@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Animated, Easing, Image, Pressable, Text, View, useWindowDimensions } from "react-native";
 import { Modal } from "../../components/BackModal";
 import { Ionicons } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
+import { GlassIconButton } from "./StoryGlass";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { safetyApi } from "../../api/safetyApi";
@@ -210,6 +212,10 @@ export function StoryViewer({
             />
             {!loaded && <ActivityIndicator color="#FFFFFF" style={{ position: "absolute", top: height / 2 - 12, alignSelf: "center" }} />}
 
+            {/* A soft shade at the top and bottom, so the glass controls read on bright photos. */}
+            <LinearGradient pointerEvents="none" colors={["rgba(0,0,0,0.5)", "rgba(0,0,0,0)"]} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={{ position: "absolute", top: 0, left: 0, right: 0, height: insets.top + 150 }} />
+            <LinearGradient pointerEvents="none" colors={["rgba(0,0,0,0)", "rgba(0,0,0,0.55)"]} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={{ position: "absolute", bottom: 0, left: 0, right: 0, height: 200 }} />
+
             {/* Tap left: back. Tap right: forward. Hold anywhere: pause. */}
             <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, flexDirection: "row" }}>
               <Pressable
@@ -380,31 +386,15 @@ export function StoryViewer({
                   </View>
                 </Pressable>
                 {!!story.music && (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={muted ? "Sound on" : "Sound off"}
+                  <GlassIconButton
+                    icon={muted ? "volume-mute" : "volume-high"}
+                    label={muted ? "Sound on" : "Sound off"}
                     onPress={() => setMuted((m) => !m)}
-                    style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}
-                  >
-                    <Ionicons name={muted ? "volume-mute" : "volume-high"} size={22} color="#FFFFFF" />
-                  </Pressable>
+                    size={40}
+                    iconSize={20}
+                  />
                 )}
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Story options"
-                  onPress={() => setMenu(true)}
-                  style={{
-                    width: 40,
-                    height: 40,
-                    borderRadius: 20,
-                    // A dark disc behind the dots, so they show on any picture or colour.
-                    backgroundColor: "rgba(0,0,0,0.38)",
-                    alignItems: "center",
-                    justifyContent: "center",
-                  }}
-                >
-                  <Ionicons name="ellipsis-horizontal" size={22} color="#FFFFFF" />
-                </Pressable>
+                <GlassIconButton icon="ellipsis-horizontal" label="Story options" onPress={() => setMenu(true)} size={40} iconSize={22} />
               </View>
             </View>
           </>

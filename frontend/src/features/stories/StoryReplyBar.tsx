@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { Alert, KeyboardAvoidingView, Platform, Pressable, Share, Text, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { chatApi } from "../../api/chatApi";
 import { storyApi } from "../../api/storyApi";
 import { fonts } from "../../theme";
 import { keyboardBehavior } from "../../layout/keyboardBehavior";
+import { GlassIconButton, GlassSurface } from "./StoryGlass";
 
 export const STORY_REACTIONS = ["❤️", "😂", "😮", "😢", "👏", "🔥"] as const;
 
@@ -61,24 +63,20 @@ function LikeHeart({
     void storyApi.like(accessToken, storyId, next).catch(() => onLiked(!next));
   };
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={liked ? "Unlike story" : "Like story"}
-      accessibilityState={{ selected: liked }}
+    <GlassIconButton
+      icon={liked ? "heart" : "heart-outline"}
+      label={liked ? "Unlike story" : "Like story"}
+      active={liked}
       onPress={toggle}
-      hitSlop={10}
-      style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}
-    >
-      <Ionicons name={liked ? "heart" : "heart-outline"} size={28} color={liked ? "#FF3B5C" : "#FFFFFF"} />
-    </Pressable>
+    />
   );
 }
 
 /**
  * At the bottom of someone else's story, like Instagram: a "Send message"
- * box, then the heart (a like, for anyone) and share. For matches a reply
- * and emoji reactions go to your chat with them as a normal message - only
- * matches can chat.
+ * box, then the heart (a like, for anyone) and share - all as glass. For
+ * matches a reply and emoji reactions go to your chat with them as a normal
+ * message - only matches can chat.
  */
 export function StoryReplyBar({
   storyId,
@@ -123,41 +121,25 @@ export function StoryReplyBar({
   useEffect(() => () => onBusy(false), []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const heart = <LikeHeart storyId={storyId} liked={liked} accessToken={accessToken} onLiked={onLiked} />;
-  const share = (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel="Share story"
-      hitSlop={10}
-      onPress={() => void shareStory(mediaUrl, username)}
-      style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}
-    >
-      <Ionicons name="paper-plane-outline" size={26} color="#FFFFFF" />
-    </Pressable>
-  );
-  const boxStyle = {
-    flex: 1,
-    minHeight: 48,
-    borderRadius: 23,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.75)",
-    paddingHorizontal: 16,
-    justifyContent: "center" as const,
-    backgroundColor: "rgba(0,0,0,0.25)",
-  };
+  const share = <GlassIconButton icon="paper-plane-outline" label="Share story" onPress={() => void shareStory(mediaUrl, username)} />;
 
   if (!canReply) {
     return (
       <View
         pointerEvents="box-none"
-        style={{ position: "absolute", left: 0, right: 0, bottom: insets.bottom + 16, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 8 }}
+        style={{ position: "absolute", left: 0, right: 0, bottom: insets.bottom + 16, flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 16 }}
       >
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Send message"
           onPress={() => Alert.alert("Message", `Match with @${username} to reply.`)}
-          style={boxStyle}
+          style={{ flex: 1, height: 48 }}
         >
-          <Text style={{ fontFamily: fonts.body, fontSize: 15, color: "rgba(255,255,255,0.75)" }}>Send message</Text>
+          <GlassSurface radius={24} fill style={{ flex: 1 }}>
+            <View style={{ flex: 1, justifyContent: "center", paddingHorizontal: 18 }}>
+              <Text style={{ fontFamily: fonts.body, fontSize: 15, color: "rgba(255,255,255,0.88)" }}>Send message</Text>
+            </View>
+          </GlassSurface>
         </Pressable>
         {heart}
         {share}
@@ -194,52 +176,66 @@ export function StoryReplyBar({
       behavior={keyboardBehavior}
       style={{ position: "absolute", left: 0, right: 0, bottom: 0, top: 0, justifyContent: "flex-end" }}
     >
-      <View style={{ paddingHorizontal: 8, paddingBottom: insets.bottom + 16, gap: 10 }}>
+      <View style={{ paddingLeft: 16, paddingRight: 16, paddingBottom: insets.bottom + 16, gap: 10 }}>
         {state === "sent" && (
-          <Text style={{ alignSelf: "center", fontFamily: fonts.bodySemi, fontSize: 13, color: "#FFFFFF", backgroundColor: "rgba(0,0,0,0.55)", paddingHorizontal: 14, paddingVertical: 6, borderRadius: 14 }}>
-            Sent
-          </Text>
+          <GlassSurface radius={16} style={{ alignSelf: "center" }}>
+            <Text style={{ fontFamily: fonts.bodySemi, fontSize: 13, color: "#FFFFFF", paddingHorizontal: 14, paddingVertical: 6 }}>Sent</Text>
+          </GlassSurface>
         )}
         {state === "error" && (
-          <Text style={{ alignSelf: "center", fontFamily: fonts.body, fontSize: 13, color: "#FFFFFF", backgroundColor: "rgba(179,38,30,0.9)", paddingHorizontal: 14, paddingVertical: 6, borderRadius: 14 }}>
-            Could not send. Try again.
-          </Text>
+          <GlassSurface radius={16} style={{ alignSelf: "center" }}>
+            <Text style={{ fontFamily: fonts.body, fontSize: 13, color: "#FFD1D8", paddingHorizontal: 14, paddingVertical: 6 }}>
+              Could not send. Try again.
+            </Text>
+          </GlassSurface>
         )}
         {focused && (
-          <View style={{ flexDirection: "row", justifyContent: "space-around" }}>
-            {STORY_REACTIONS.map((emoji) => (
-              <Pressable key={emoji} accessibilityRole="button" accessibilityLabel={`React ${emoji}`} onPress={() => void send(emoji, true)} style={{ padding: 6 }}>
-                <Text style={{ fontSize: 30 }}>{emoji}</Text>
-              </Pressable>
-            ))}
-          </View>
+          <GlassSurface radius={28}>
+            <View style={{ flexDirection: "row", justifyContent: "space-around", paddingVertical: 6, paddingHorizontal: 4 }}>
+              {STORY_REACTIONS.map((emoji) => (
+                <Pressable key={emoji} accessibilityRole="button" accessibilityLabel={`React ${emoji}`} onPress={() => void send(emoji, true)} style={{ padding: 6 }}>
+                  <Text style={{ fontSize: 30 }}>{emoji}</Text>
+                </Pressable>
+              ))}
+            </View>
+          </GlassSurface>
         )}
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-          <View style={boxStyle}>
-            <TextInput
-              ref={input}
-              value={text}
-              onChangeText={setText}
-              onFocus={() => {
-                if (blurTimer.current) clearTimeout(blurTimer.current);
-                setFocused(true);
-              }}
-              // A moment's wait, so tapping a reaction still lands.
-              onBlur={() => {
-                blurTimer.current = setTimeout(() => setFocused(false), 200);
-              }}
-              onSubmitEditing={() => void send(text, false)}
-              returnKeyType="send"
-              maxLength={1000}
-              placeholder="Send message"
-              placeholderTextColor="rgba(255,255,255,0.75)"
-              accessibilityLabel="Send message"
-              style={{ fontFamily: fonts.body, fontSize: 15, color: "#FFFFFF", paddingVertical: 8, ...(Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null) }}
-            />
-          </View>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+          <GlassSurface radius={24} fill style={{ flex: 1, height: 48 }}>
+            <View style={{ flex: 1, justifyContent: "center", paddingHorizontal: 18 }}>
+              <TextInput
+                ref={input}
+                value={text}
+                onChangeText={setText}
+                onFocus={() => {
+                  if (blurTimer.current) clearTimeout(blurTimer.current);
+                  setFocused(true);
+                }}
+                // A moment's wait, so tapping a reaction still lands.
+                onBlur={() => {
+                  blurTimer.current = setTimeout(() => setFocused(false), 200);
+                }}
+                onSubmitEditing={() => void send(text, false)}
+                returnKeyType="send"
+                maxLength={1000}
+                placeholder="Send message"
+                placeholderTextColor="rgba(255,255,255,0.75)"
+                accessibilityLabel="Send message"
+                style={{ fontFamily: fonts.body, fontSize: 15, color: "#FFFFFF", paddingVertical: 8, ...(Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null) }}
+              />
+            </View>
+          </GlassSurface>
           {text.trim() ? (
-            <Pressable accessibilityRole="button" accessibilityLabel="Send reply" onPress={() => void send(text, false)} style={{ height: 46, justifyContent: "center", paddingHorizontal: 4 }}>
-              <Text style={{ fontFamily: fonts.bodyBold, fontSize: 15, color: "#FFFFFF" }}>{state === "sending" ? "..." : "Send"}</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel="Send reply" onPress={() => void send(text, false)}>
+              {/* The reply button is the one solid accent: the brand's crimson, lit from the corner. */}
+              <LinearGradient
+                colors={["#D6337A", "#7A1B47"]}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={{ height: 48, borderRadius: 24, paddingHorizontal: 20, justifyContent: "center" }}
+              >
+                <Text style={{ fontFamily: fonts.bodyBold, fontSize: 15, color: "#FFFFFF" }}>{state === "sending" ? "..." : "Send"}</Text>
+              </LinearGradient>
             </Pressable>
           ) : (
             <>
@@ -254,8 +250,8 @@ export function StoryReplyBar({
 }
 
 /**
- * Your own story, with Instagram's row at the bottom: activity (who saw and
- * liked it), share, boost, highlight, mention and more.
+ * Your own story, with Instagram's row at the bottom - activity (who saw and
+ * liked it), share, boost, highlight, mention and more - in one glass dock.
  */
 export function OwnStoryBar({
   mediaUrl,
@@ -281,25 +277,24 @@ export function OwnStoryBar({
     { icon: "ellipsis-horizontal", label: "More", onPress: onMore },
   ];
   return (
-    <View
-      pointerEvents="box-none"
-      style={{ position: "absolute", left: 0, right: 0, bottom: 0, paddingTop: 14, paddingBottom: insets.bottom + 10, backgroundColor: "rgba(0,0,0,0.2)" }}
-    >
-      <View style={{ flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 8 }}>
-        {items.map((item) => (
-          <Pressable
-            key={item.label}
-            accessibilityRole="button"
-            accessibilityLabel={item.label}
-            onPress={item.onPress}
-            hitSlop={6}
-            style={{ alignItems: "center", gap: 4, minWidth: 58 }}
-          >
-            <Ionicons name={item.icon} size={24} color="#FFFFFF" />
-            <Text style={{ fontFamily: fonts.body, fontSize: 11, color: "#FFFFFF" }}>{item.label}</Text>
-          </Pressable>
-        ))}
-      </View>
+    <View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: 12, paddingBottom: insets.bottom + 10 }}>
+      <GlassSurface radius={26}>
+        <View style={{ flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 6, paddingVertical: 12 }}>
+          {items.map((item) => (
+            <Pressable
+              key={item.label}
+              accessibilityRole="button"
+              accessibilityLabel={item.label}
+              onPress={item.onPress}
+              hitSlop={6}
+              style={{ alignItems: "center", gap: 5, minWidth: 56 }}
+            >
+              <Ionicons name={item.icon} size={22} color="#FFFFFF" />
+              <Text style={{ fontFamily: fonts.body, fontSize: 11, color: "rgba(255,255,255,0.92)" }}>{item.label}</Text>
+            </Pressable>
+          ))}
+        </View>
+      </GlassSurface>
     </View>
   );
 }
