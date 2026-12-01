@@ -6,6 +6,7 @@ import { storyApi, type StoryResponses, type StorySticker } from "../../api/stor
 import { fonts, palette, radius } from "../../theme";
 import { Avatar, Sheet } from "../posts/PostSheets";
 import { timeAgo } from "../posts/postFormat";
+import { newestFirst, orderViewers } from "./storyOrder";
 
 /** Typing an answer to someone's question sticker. */
 export function AnswerSheet({
@@ -162,14 +163,14 @@ export function ResponsesSheet({
           {data.views.length === 0 ? (
             <Empty text="Nobody has seen it yet." />
           ) : (
-            data.views.map((v) => <PersonRow key={`view-${v.user.userId}`} user={v.user} sub={timeAgo(v.at)} liked={v.liked} />)
+            orderViewers(data.views).map((v) => <PersonRow key={`view-${v.user.userId}`} user={v.user} sub={timeAgo(v.at)} liked={v.liked} />)
           )}
 
           <SectionHeader title="Likes" count={data.likes.length} />
           {data.likes.length === 0 ? (
             <Empty text="No likes yet." />
           ) : (
-            data.likes.map((l) => <PersonRow key={`like-${l.user.userId}`} user={l.user} sub={timeAgo(l.at)} liked />)
+            newestFirst(data.likes).map((l) => <PersonRow key={`like-${l.user.userId}`} user={l.user} sub={timeAgo(l.at)} liked />)
           )}
 
           {polls.map((poll) => {
