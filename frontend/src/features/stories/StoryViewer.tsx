@@ -13,9 +13,8 @@ import { markSeen } from "./storySeen";
 import { storySeconds } from "./music/clip";
 import { LiveSticker } from "./LiveSticker";
 import { AnswerSheet, ResponsesSheet } from "./StoryResponses";
-import { StoryReplyBar } from "./StoryReplyBar";
+import { OwnStoryBar, StoryReplyBar } from "./StoryReplyBar";
 import { setStoryLiked } from "./storyStore";
-import { storyActivityLabel } from "./storyLabels";
 import { CLOSE_GREEN } from "./CloseFriendsSheet";
 import { FRAME_ASPECT } from "./editor/model";
 import { createClipPlayer, type ClipPlayer } from "./music/clipPlayer";
@@ -292,27 +291,7 @@ export function StoryViewer({
 
             {/* Your own story: who liked it, who voted and the answers. */}
             {loaded && person?.mine && (
-              <View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, bottom: 22, alignItems: "center" }}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Responses"
-                onPress={() => setResponsesFor(story.id)}
-                style={{
-                  flexDirection: "row",
-                  alignItems: "center",
-                  gap: 6,
-                  paddingHorizontal: 18,
-                  minHeight: 40,
-                  borderRadius: 20,
-                  backgroundColor: "rgba(0,0,0,0.55)",
-                }}
-              >
-                <Ionicons name="eye-outline" size={18} color="#FFFFFF" />
-                <Text style={{ fontFamily: fonts.bodySemi, fontSize: 14, color: "#FFFFFF" }}>
-                  {storyActivityLabel(story.viewCount ?? 0, story.likeCount ?? 0)}
-                </Text>
-              </Pressable>
-              </View>
+              <OwnStoryBar mediaUrl={story.mediaUrl} onActivity={() => setResponsesFor(story.id)} onMore={() => setMenu(true)} />
             )}
 
             {/* Someone else's story: reply or react in chat. */}
@@ -326,6 +305,7 @@ export function StoryViewer({
                 onBusy={setReplying}
                 liked={!!story.liked}
                 onLiked={(liked) => setStoryLiked(story.id, liked)}
+                mediaUrl={story.mediaUrl}
               />
             )}
 
@@ -422,14 +402,6 @@ export function StoryViewer({
                   }}
                 >
                   <Ionicons name="ellipsis-horizontal" size={22} color="#FFFFFF" />
-                </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Close stories"
-                  onPress={onClose}
-                  style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}
-                >
-                  <Ionicons name="close" size={28} color="#FFFFFF" />
                 </Pressable>
               </View>
             </View>

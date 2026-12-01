@@ -11,7 +11,9 @@ describe("replying to a story", () => {
   it("sends a normal chat message with only a story-reply label", () => {
     expect(bar).toContain("chatApi\n      .sendMessage(accessToken, ownerId, {");
     expect(bar).toContain("storyReply: { reaction },");
-    expect(bar).not.toContain("mediaUrl");
+    // The photo or video is only for the share sheet, never in the chat message.
+    const sending = bar.slice(bar.indexOf("chatApi\n"), bar.indexOf("storyReply: { reaction },"));
+    expect(sending).not.toContain("mediaUrl");
   });
 
   it("offers six quick reactions in chat, and the heart is a like for anyone", () => {
@@ -21,11 +23,14 @@ describe("replying to a story", () => {
     expect(bar).toContain("void storyApi.like(accessToken, storyId, next)");
     expect(bar).not.toContain('send("❤️", true)');
     const notMatched = bar.slice(bar.indexOf("if (!canReply) {"), bar.indexOf("const send = async"));
+    // The heart is on one side and share on the other, for matches and non-matches alike.
     expect(notMatched).toContain("{heart}");
+    expect(notMatched).toContain("{share}");
+    expect(bar).toContain('accessibilityLabel="Send message"');
   });
 
   it("only matches get the box; the story waits while you type", () => {
-    expect(bar).toContain("Match with @{username} to reply");
+    expect(bar).toContain("Match with @${username} to reply");
     expect(viewer).toContain("canReply={!!person.canReply}");
     expect(viewer).toContain("|| replying;");
   });

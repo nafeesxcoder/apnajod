@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { KeyboardAvoidingView, Platform, Pressable, Text, TextInput, View } from "react-native";
+import { Alert, KeyboardAvoidingView, Platform, Pressable, Share, Text, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { chatApi } from "../../api/chatApi";
 import { storyApi } from "../../api/storyApi";
@@ -8,6 +9,17 @@ import { fonts } from "../../theme";
 import { keyboardBehavior } from "../../layout/keyboardBehavior";
 
 export const STORY_REACTIONS = ["❤️", "😂", "😮", "😢", "👏", "🔥"] as const;
+
+/** Share a story's photo or video with the phone's share sheet. */
+export async function shareStory(mediaUrl: string | undefined, username?: string) {
+  if (!mediaUrl) return;
+  const who = username ? `${username}'s story` : "A story";
+  try {
+    await Share.share({ message: `${who} on Apnajoda: ${mediaUrl}` });
+  } catch {
+    // Cancelled or not available: nothing to do.
+  }
+}
 
 /** "Replied to your story" over a chat message that answered a story. */
 export function StoryReplyLabel({ mine, reaction, plain = false }: { mine: boolean; reaction: boolean; plain?: boolean }) {
@@ -54,7 +66,8 @@ function LikeHeart({
       accessibilityLabel={liked ? "Unlike story" : "Like story"}
       accessibilityState={{ selected: liked }}
       onPress={toggle}
-      style={{ width: 46, height: 46, alignItems: "center", justifyContent: "center" }}
+      hitSlop={10}
+      style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}
     >
       <Ionicons name={liked ? "heart" : "heart-outline"} size={28} color={liked ? "#FF3B5C" : "#FFFFFF"} />
     </Pressable>
@@ -62,9 +75,10 @@ function LikeHeart({
 }
 
 /**
- * At the bottom of someone else's story: the heart (a like, for anyone),
- * and for matches a reply box and emoji reactions, which go to your chat
- * with them as a normal message - only matches can chat.
+ * At the bottom of someone else's story, like Instagram: a "Send message"
+ * box, then the heart (a like, for anyone) and share. For matches a reply
+ * and emoji reactions go to your chat with them as a normal message - only
+ * matches can chat.
  */
 export function StoryReplyBar({
   storyId,
@@ -75,6 +89,7 @@ export function StoryReplyBar({
   onBusy,
   liked = false,
   onLiked,
+  mediaUrl,
 }: {
   storyId: string;
   ownerId: string;
@@ -84,9 +99,12 @@ export function StoryReplyBar({
   /** You liked this story. */
   liked?: boolean;
   onLiked: (liked: boolean) => void;
+  /** The story's photo or video, for sharing. */
+  mediaUrl?: string;
   /** True while typing or sending, so the story waits. */
   onBusy: (busy: boolean) => void;
 }) {
+  const insets = useSafeAreaInsets();
   const [text, setText] = useState("");
   const [focused, setFocused] = useState(false);
   const [state, setState] = useState<"idle" | "sending" | "sent" | "error">("idle");
@@ -105,15 +123,44 @@ export function StoryReplyBar({
   useEffect(() => () => onBusy(false), []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const heart = <LikeHeart storyId={storyId} liked={liked} accessToken={accessToken} onLiked={onLiked} />;
+  const share = (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Share story"
+      hitSlop={10}
+      onPress={() => void shareStory(mediaUrl, username)}
+      style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}
+    >
+      <Ionicons name="paper-plane-outline" size={26} color="#FFFFFF" />
+    </Pressable>
+  );
+  const boxStyle = {
+    flex: 1,
+    minHeight: 46,
+    borderRadius: 23,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.75)",
+    paddingHorizontal: 16,
+    justifyContent: "center" as const,
+    backgroundColor: "rgba(0,0,0,0.25)",
+  };
 
   if (!canReply) {
     return (
       <View
         pointerEvents="box-none"
-        style={{ position: "absolute", left: 0, right: 0, bottom: 8, flexDirection: "row", alignItems: "center", paddingHorizontal: 16 }}
+        style={{ position: "absolute", left: 0, right: 0, bottom: insets.bottom + 6, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12 }}
       >
-        <Text style={{ flex: 1, fontFamily: fonts.body, fontSize: 12, color: "rgba(255,255,255,0.7)" }}>Match with @{username} to reply</Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Send message"
+          onPress={() => Alert.alert("Message", `Match with @${username} to reply.`)}
+          style={boxStyle}
+        >
+          <Text style={{ fontFamily: fonts.body, fontSize: 15, color: "rgba(255,255,255,0.75)" }}>Send message</Text>
+        </Pressable>
         {heart}
+        {share}
       </View>
     );
   }
@@ -147,7 +194,7 @@ export function StoryReplyBar({
       behavior={keyboardBehavior}
       style={{ position: "absolute", left: 0, right: 0, bottom: 0, top: 0, justifyContent: "flex-end" }}
     >
-      <View style={{ paddingHorizontal: 12, paddingBottom: 14, gap: 10 }}>
+      <View style={{ paddingHorizontal: 12, paddingBottom: insets.bottom + 10, gap: 10 }}>
         {state === "sent" && (
           <Text style={{ alignSelf: "center", fontFamily: fonts.bodySemi, fontSize: 13, color: "#FFFFFF", backgroundColor: "rgba(0,0,0,0.55)", paddingHorizontal: 14, paddingVertical: 6, borderRadius: 14 }}>
             Sent
@@ -167,8 +214,8 @@ export function StoryReplyBar({
             ))}
           </View>
         )}
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-          <View style={{ flex: 1, minHeight: 46, borderRadius: 23, borderWidth: 1, borderColor: "rgba(255,255,255,0.75)", paddingHorizontal: 16, justifyContent: "center", backgroundColor: "rgba(0,0,0,0.25)" }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+          <View style={boxStyle}>
             <TextInput
               ref={input}
               value={text}
@@ -184,9 +231,9 @@ export function StoryReplyBar({
               onSubmitEditing={() => void send(text, false)}
               returnKeyType="send"
               maxLength={1000}
-              placeholder={`Reply to @${username}...`}
+              placeholder="Send message"
               placeholderTextColor="rgba(255,255,255,0.75)"
-              accessibilityLabel={`Reply to @${username}`}
+              accessibilityLabel="Send message"
               style={{ fontFamily: fonts.body, fontSize: 15, color: "#FFFFFF", paddingVertical: 8, ...(Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null) }}
             />
           </View>
@@ -195,10 +242,64 @@ export function StoryReplyBar({
               <Text style={{ fontFamily: fonts.bodyBold, fontSize: 15, color: "#FFFFFF" }}>{state === "sending" ? "..." : "Send"}</Text>
             </Pressable>
           ) : (
-            heart
+            <>
+              {heart}
+              {share}
+            </>
           )}
         </View>
       </View>
     </KeyboardAvoidingView>
+  );
+}
+
+/**
+ * Your own story, with Instagram's row at the bottom: activity (who saw and
+ * liked it), share, boost, highlight, mention and more.
+ */
+export function OwnStoryBar({
+  mediaUrl,
+  onActivity,
+  onMore,
+}: {
+  mediaUrl?: string;
+  onActivity: () => void;
+  onMore: () => void;
+}) {
+  const insets = useSafeAreaInsets();
+  const notYet = (what: string) => Alert.alert(what, `${what} abhi app mein nahi hai. Jaldi aayega.`);
+  const items: { icon: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void }[] = [
+    { icon: "people-outline", label: "Activity", onPress: onActivity },
+    { icon: "paper-plane-outline", label: "Share to", onPress: () => void shareStory(mediaUrl) },
+    {
+      icon: "trending-up-outline",
+      label: "Boost",
+      onPress: () => Alert.alert("Boost", "Boost ka option Premium screen par hai: Profile → See plans."),
+    },
+    { icon: "heart-circle-outline", label: "Highlight", onPress: () => notYet("Highlight") },
+    { icon: "at-outline", label: "Mention", onPress: () => notYet("Mention") },
+    { icon: "ellipsis-horizontal", label: "More", onPress: onMore },
+  ];
+  return (
+    <View
+      pointerEvents="box-none"
+      style={{ position: "absolute", left: 0, right: 0, bottom: 0, paddingTop: 14, paddingBottom: insets.bottom + 10, backgroundColor: "rgba(0,0,0,0.2)" }}
+    >
+      <View style={{ flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 8 }}>
+        {items.map((item) => (
+          <Pressable
+            key={item.label}
+            accessibilityRole="button"
+            accessibilityLabel={item.label}
+            onPress={item.onPress}
+            hitSlop={6}
+            style={{ alignItems: "center", gap: 4, minWidth: 58 }}
+          >
+            <Ionicons name={item.icon} size={24} color="#FFFFFF" />
+            <Text style={{ fontFamily: fonts.body, fontSize: 11, color: "#FFFFFF" }}>{item.label}</Text>
+          </Pressable>
+        ))}
+      </View>
+    </View>
   );
 }
