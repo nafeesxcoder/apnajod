@@ -3,7 +3,7 @@
  * by square (with a tap of sound on each), glow when they can move, and
  * stand a little apart when they share a square.
  */
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { Animated, Easing, Pressable, Text, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 
@@ -39,40 +39,62 @@ function Token({
 }) {
   const size = cell * 0.82;
   const place = (p: { x: number; y: number }) => ({ x: (p.x + offset.x) * cell - size / 2, y: (p.y + offset.y) * cell - size / 2 });
-  const pos = useRef(new Animated.ValueXY(place(pointFor(seat, progress, token)))).current;
+  // The token sits on its square. Its walk is a translate away from that square,
+  // run on the native driver, so the board does no layout work on each frame.
+  const base = place(pointFor(seat, progress, token));
+  const tx = useRef(new Animated.Value(0)).current;
+  const ty = useRef(new Animated.Value(0)).current;
   const lift = useRef(new Animated.Value(0)).current;
   const glow = useRef(new Animated.Value(0)).current;
   const prev = useRef(progress);
+  const lastBase = useRef(base);
 
-  useEffect(() => {
+  const glide = (x: number, y: number, duration: number, easing?: (t: number) => number) =>
+    Animated.parallel([
+      Animated.timing(tx, { toValue: x, duration, easing, useNativeDriver: true }),
+      Animated.timing(ty, { toValue: y, duration, easing, useNativeDriver: true }),
+    ]);
+
+  // Layout effect: the offset is set before the first paint, so the token never
+  // flashes on its new square before it starts to walk.
+  useLayoutEffect(() => {
     const from = prev.current;
     prev.current = progress;
+    const old = lastBase.current;
+    lastBase.current = base;
     if (from === progress) {
-      Animated.timing(pos, { toValue: place(pointFor(seat, progress, token)), duration: 160, useNativeDriver: false }).start();
+      // Same square (the board was resized): slide from the old spot to the new one.
+      tx.setValue(old.x - base.x);
+      ty.setValue(old.y - base.y);
+      glide(0, 0, 160).start();
       return;
     }
+    const start = place(pointFor(seat, from, token));
+    tx.setValue(start.x - base.x);
+    ty.setValue(start.y - base.y);
     if (progress < 0 || progress < from) {
       // Cut: flies back to the yard.
       Animated.parallel([
-        Animated.timing(pos, { toValue: place(pointFor(seat, progress, token)), duration: 520, easing: Easing.inOut(Easing.cubic), useNativeDriver: false }),
+        glide(0, 0, 520, Easing.inOut(Easing.cubic)),
         Animated.sequence([
-          Animated.timing(lift, { toValue: 1.4, duration: 260, useNativeDriver: false }),
-          Animated.timing(lift, { toValue: 0, duration: 260, easing: Easing.bounce, useNativeDriver: false }),
+          Animated.timing(lift, { toValue: 1.4, duration: 260, useNativeDriver: true }),
+          Animated.timing(lift, { toValue: 0, duration: 260, easing: Easing.bounce, useNativeDriver: true }),
         ]),
       ]).start();
       return;
     }
     const steps = pathFor(seat, from, progress, token);
     Animated.sequence(
-      steps.map((p) =>
-        Animated.parallel([
-          Animated.timing(pos, { toValue: place(p), duration: stepMs, easing: Easing.out(Easing.quad), useNativeDriver: false }),
+      steps.map((p) => {
+        const q = place(p);
+        return Animated.parallel([
+          glide(q.x - base.x, q.y - base.y, stepMs, Easing.out(Easing.quad)),
           Animated.sequence([
-            Animated.timing(lift, { toValue: 1, duration: stepMs / 2, easing: Easing.out(Easing.quad), useNativeDriver: false }),
-            Animated.timing(lift, { toValue: 0, duration: stepMs / 2, easing: Easing.in(Easing.quad), useNativeDriver: false }),
+            Animated.timing(lift, { toValue: 1, duration: stepMs / 2, easing: Easing.out(Easing.quad), useNativeDriver: true }),
+            Animated.timing(lift, { toValue: 0, duration: stepMs / 2, easing: Easing.in(Easing.quad), useNativeDriver: true }),
           ]),
-        ]),
-      ),
+        ]);
+      }),
     ).start();
     // One tap of sound as it lands on each square.
     const timers = steps.map((_, i) => setTimeout(onStep, stepMs * (i + 1)));
@@ -87,8 +109,8 @@ function Token({
     }
     const loop = Animated.loop(
       Animated.sequence([
-        Animated.timing(glow, { toValue: 1, duration: 450, easing: Easing.inOut(Easing.quad), useNativeDriver: false }),
-        Animated.timing(glow, { toValue: 0, duration: 450, easing: Easing.inOut(Easing.quad), useNativeDriver: false }),
+        Animated.timing(glow, { toValue: 1, duration: 450, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+        Animated.timing(glow, { toValue: 0, duration: 450, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
       ]),
     );
     loop.start();
@@ -97,7 +119,17 @@ function Token({
 
   const lifted = Animated.add(lift, Animated.multiply(glow, 0.35));
   return (
-    <Animated.View style={{ position: "absolute", left: pos.x, top: pos.y, width: size, height: size, zIndex: movable ? 40 : 20 }}>
+    <Animated.View
+      style={{
+        position: "absolute",
+        left: base.x,
+        top: base.y,
+        width: size,
+        height: size,
+        zIndex: movable ? 40 : 20,
+        transform: [{ translateX: tx }, { translateY: ty }],
+      }}
+    >
       {/* Shadow on the board, smaller as the token lifts. */}
       <Animated.View
         style={{

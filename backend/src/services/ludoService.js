@@ -113,13 +113,16 @@ async function view(gameId, viewerId) {
 }
 
 /** Tell everyone in the room (invited people too, so their lobby updates). */
-async function announce(gameId) {
-  const game = await loadGame(gameId);
-  const members = await membersOf(gameId);
+function emitAll(game, members) {
   for (const m of members) {
     if (m.status === "declined") continue;
     realtime.emitToUser(m.user_id, "ludo:update", shape(game, members, m.user_id));
   }
+}
+
+async function announce(gameId) {
+  const game = await loadGame(gameId);
+  emitAll(game, await membersOf(gameId));
 }
 
 async function assertCanInvite(hostId, userId) {
@@ -281,8 +284,12 @@ async function act(userId, gameId, apply) {
   apply(state);
   me.missed = 0;
   await save(game, state);
-  await announce(gameId);
-  return view(gameId, userId);
+  // One game read and one members read serve both the room's update and the
+  // mover's answer (this used to read them four times per move).
+  const fresh = await loadGame(gameId);
+  const members = await membersOf(gameId);
+  emitAll(fresh, members);
+  return shape(fresh, members, userId);
 }
 
 const roll = (userId, gameId) => act(userId, gameId, (state) => engine.roll(state, userId));

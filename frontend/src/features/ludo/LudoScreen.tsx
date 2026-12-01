@@ -301,17 +301,16 @@ export function LudoScreen({
     setVoice(null);
   };
 
-  const roll = () =>
-    run(async () => {
-      setRolling(true);
-      ludoSound.play("dice");
-      try {
-        const [next] = await Promise.all([ludoApi.roll(accessToken, gameId!), new Promise((r) => setTimeout(r, 650))]);
-        return next as LudoGame;
-      } finally {
-        setRolling(false);
-      }
-    });
+  // The dice keeps tumbling until the new game (with the new number) is on the
+  // screen. Stopping it earlier showed the old number first, then the new one.
+  const roll = () => {
+    setRolling(true);
+    ludoSound.play("dice");
+    void run(async () => {
+      const [next] = await Promise.all([ludoApi.roll(accessToken, gameId!), new Promise((r) => setTimeout(r, 650))]);
+      return next as LudoGame;
+    }).finally(() => setRolling(false));
+  };
 
   const searchBox = (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14, height: 46, borderRadius: 23, backgroundColor: L.glassStrong, borderWidth: 1, borderColor: L.glassBorder }}>
