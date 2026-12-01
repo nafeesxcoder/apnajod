@@ -188,7 +188,6 @@ import { ProfileScreen } from "../features/profile/screens/ProfileScreen";
 import { SettingsScreen } from "../features/profile/screens/SettingsScreen";
 import { TwoStepScreen } from "../features/profile/screens/TwoStepScreen";
 import { SupportScreen } from "../features/help/screens/SupportScreen";
-import { MatchDetailScreen } from "../features/discovery/screens/MatchDetailScreen";
 import {
   IcebreakerScreen,
   MutualMatchScreen,
@@ -3728,12 +3727,18 @@ function MilaanApp() {
           />
         )}
         {screen === "detail" && hasSelected && (
-          <MatchDetailScreen
-            match={selected}
-            back={() => setScreen("home")}
+          // A member opened from Home or the deck: the same profile screen as anyone else's.
+          <PersonScreen
+            userId={selected.id}
             navigate={navigateTo}
+            navActive="home"
+            onLoad={(userId) => socialApi.person(accessToken, userId)}
+            onFollow={(userId) => likeFromSearch(userId)}
+            onBlock={async (userId, name) => {
+              if (await blockMatch({ id: userId, name } as Match)) setScreen("home");
+            }}
+            onMessage={(page) => openConversationWith(page.user)}
             accessToken={accessToken}
-            onStartChat={() => setScreen("chat")}
           />
         )}
         {screen === "mutual" && hasSelected && (

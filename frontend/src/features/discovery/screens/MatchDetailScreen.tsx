@@ -35,26 +35,32 @@ function hobbyIcon(label: string) {
 
 export function MatchDetailScreen({
   match,
+  back,
   navigate,
   accessToken,
   onStartChat,
+  onOpenSafety,
 }: {
   match: Match;
   back?: () => void;
   navigate: (screen: Screen) => void;
   accessToken?: string;
   onStartChat: () => void;
+  /** The three dots: report or block, the same sheet as the safety screen. */
+  onOpenSafety?: () => void;
 }) {
   const [loading, setLoading] = useState(false);
   const [liked, setLiked] = useState(false);
   const [canMessage, setCanMessage] = useState(false);
   const [status, setStatus] = useState<LikeState["status"]>("none");
+  const [username, setUsername] = useState("");
 
   useEffect(() => {
     if (!accessToken) return;
     socialApi
       .person(accessToken, match.id)
       .then((data) => {
+        setUsername(String(data.user?.username ?? ""));
         setCanMessage(!!data.canMessage);
         setStatus(data.like?.status ?? "none");
         setLiked(data.like?.status === "pending");
@@ -115,6 +121,38 @@ export function MatchDetailScreen({
   return (
     <AppCanvas>
       <SafeAreaView style={{ flex: 1, backgroundColor: palette.paperBase }}>
+        {/* The same top bar as other people's profiles: back, username in the middle, three dots. */}
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 4 }}>
+          {back ? (
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Back"
+              onPress={back}
+              hitSlop={10}
+              style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: palette.paperSand, alignItems: "center", justifyContent: "center" }}
+            >
+              <Ionicons name="chevron-back" size={20} color={palette.ink} />
+            </TouchableOpacity>
+          ) : (
+            <View style={{ width: 36 }} />
+          )}
+          <Text accessibilityRole="header" numberOfLines={1} style={{ flex: 1, textAlign: "center", fontFamily: fonts.bodyBold, fontSize: 17, color: palette.ink }}>
+            {username || match.name}
+          </Text>
+          {onOpenSafety ? (
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="More options"
+              hitSlop={12}
+              onPress={onOpenSafety}
+              style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: palette.paper, borderWidth: 1, borderColor: palette.rule, alignItems: "center", justifyContent: "center" }}
+            >
+              <Ionicons name="ellipsis-horizontal" size={18} color={palette.ink} />
+            </TouchableOpacity>
+          ) : (
+            <View style={{ width: 36 }} />
+          )}
+        </View>
         <ScrollView
           showsVerticalScrollIndicator={false}
           contentContainerStyle={{
