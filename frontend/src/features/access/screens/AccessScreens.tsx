@@ -181,6 +181,12 @@ function AccessField({
 }
 
 /**
+ * Mobile-number sign-up is switched off for now (the SMS credit is used up). The
+ * code stays: set this to true to bring the mobile option back.
+ */
+export const PHONE_SIGNUP_ON = false;
+
+/**
  * The mobile-or-email field. Digits are read as a mobile number and an @ makes
  * it an email; the code goes to whichever one is typed.
  */
@@ -189,34 +195,39 @@ function ContactField({
   onChange,
   error,
   autoFocus,
+  emailOnly = false,
 }: {
   value: string;
   onChange: (value: string) => void;
   error?: string;
   autoFocus?: boolean;
+  /** Only an email is taken (mobile sign-up is off). */
+  emailOnly?: boolean;
 }) {
-  const emailEntry = isEmailEntry(value);
+  const emailEntry = emailOnly || isEmailEntry(value);
   const digits = value.replace(/\D/g, "").slice(0, 10);
   const help = !value.trim()
-    ? "Type a 10-digit mobile number, or an email address."
+    ? emailOnly
+      ? "Type your email address."
+      : "Type a 10-digit mobile number, or an email address."
     : emailEntry
       ? "We will send one code to this email."
       : digits.length === 10
         ? "We will send one code to this number."
         : `${digits.length} of 10 digits`;
   return (
-    <AccessField label="Mobile number or email" help={help} error={error}>
+    <AccessField label={emailOnly ? "Email" : "Mobile number or email"} help={help} error={error}>
       <View style={[access.inputBox, !!error && access.inputBad]}>
         <TextInput
-          accessibilityLabel="Mobile number or email"
+          accessibilityLabel={emailOnly ? "Email" : "Mobile number or email"}
           autoFocus={autoFocus}
           value={value}
           onChangeText={(next) => onChange(next.replace(/\s/g, ""))}
-          keyboardType="default"
+          keyboardType={emailOnly ? "email-address" : "default"}
           autoCapitalize="none"
           autoCorrect={false}
           autoComplete="off"
-          placeholder="98765 43210 or you@example.com"
+          placeholder={emailOnly ? "you@example.com" : "98765 43210 or you@example.com"}
           placeholderTextColor={colors.muted}
           selectionColor={colors.accent}
           style={[access.input, noWebOutline]}
@@ -338,7 +349,8 @@ export function SignUpScreen({
   const [checking, setChecking] = useState(false);
   const checkToken = useRef(0);
 
-  const emailEntry = isEmailEntry(contact);
+  // With mobile sign-up off, the contact is always an email.
+  const emailEntry = !PHONE_SIGNUP_ON || isEmailEntry(contact);
   const contactOk = emailEntry ? isValidEmail(contact) : isValidPhone(contact);
   const nameMessage = usernameError(username);
   const passwordMessage = passwordError(password);
@@ -404,7 +416,14 @@ export function SignUpScreen({
           autoFocus
           value={contact}
           onChange={setContact}
-          error={submitted && !contactOk ? "Enter a 10-digit mobile number or an email address." : ""}
+          emailOnly={!PHONE_SIGNUP_ON}
+          error={
+            submitted && !contactOk
+              ? PHONE_SIGNUP_ON
+                ? "Enter a 10-digit mobile number or an email address."
+                : "Enter a valid email address."
+              : ""
+          }
         />
 
         <AccessField
