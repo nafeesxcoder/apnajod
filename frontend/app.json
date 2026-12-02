@@ -95,7 +95,20 @@
         {
           "icon": "./assets/notification-icon.png",
           "color": "#B0245F",
-          "sounds": ["./assets/sounds/ringtones/classic.mp3"]
+          "sounds": [
+            "./assets/sounds/ringtones/classic.mp3",
+            "./assets/sounds/ringtones/soft_bell.mp3",
+            "./assets/sounds/ringtones/marimba.mp3",
+            "./assets/sounds/ringtones/sitar.mp3",
+            "./assets/sounds/ringtones/bansuri.mp3",
+            "./assets/sounds/ringtones/piano.mp3",
+            "./assets/sounds/ringtones/digital.mp3",
+            "./assets/sounds/ringtones/chime.mp3",
+            "./assets/sounds/ringtones/romantic.mp3",
+            "./assets/sounds/ringtones/retro.mp3",
+            "./assets/sounds/ringtones/tabla.mp3",
+            "./assets/sounds/ringtones/calm.mp3"
+          ]
         }
       ],
       [

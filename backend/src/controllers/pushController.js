@@ -26,7 +26,7 @@ const unsubscribe = asyncHandler(async (req, res) => {
 
 const saveDevice = asyncHandler(async (req, res) => {
   try {
-    await pushService.saveDeviceToken(req.user.id, req.body?.token, req.body?.platform);
+    await pushService.saveDeviceToken(req.user.id, req.body?.token, req.body?.platform, req.body?.ringtone);
     res.json({ ok: true, saved: true, reason: "backend" });
   } catch (error) {
     throw new ApiError(error.status || 500, error.message || "Could not save the device");

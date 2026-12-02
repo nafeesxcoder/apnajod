@@ -20,7 +20,8 @@ describe("notifications in the phone app", () => {
 
   it("asks for permission, then sends the phone's Expo token to the server", () => {
     expect(native).toContain("await Notifications.requestPermissionsAsync()");
-    expect(native).toContain("await pushApi.saveDeviceToken(accessToken, token, Platform.OS);");
+    expect(native).toContain("await pushApi.saveDeviceToken(accessToken, token, Platform.OS, ringtoneForCalls());");
+    expect(native).toContain("incoming_calls_${r.key}");
   });
 
   it("starts with the session and lets go of the phone on sign-out", () => {

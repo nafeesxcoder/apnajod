@@ -77,6 +77,12 @@ app.get("/health", async (req, res) => {
   }
 });
 
+// The app's update popup: the newest version code and where to get it. No sign-in:
+// the app asks before anyone has logged in.
+app.get("/app-update", (req, res) => {
+  res.set("Cache-Control", "no-store").json({ ok: true, ...require("./services/appUpdate").updateFor(req.query.code) });
+});
+
 // Mount routes
 app.use("/auth", authRoutes);
 app.use("/profile", profileRoutes);

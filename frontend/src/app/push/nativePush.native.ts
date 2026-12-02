@@ -5,6 +5,8 @@ import * as Notifications from "expo-notifications";
 import { callApi } from "../../api/callApi";
 import { chatApi } from "../../api/chatApi";
 import { pushApi } from "../../api/pushApi";
+import { ringtone } from "../../features/chat/ringtones/ringtone";
+import { RINGTONES } from "../../features/chat/ringtones/ringtoneList";
 import { showIncomingCall } from "../../features/chat/incomingCallBus";
 import type { ChatMessage } from "../../storage";
 import { pushTarget, type PushTargets } from "./pushTarget";
@@ -23,6 +25,11 @@ Notifications.setNotificationHandler({
 
 let savedToken: string | null = null;
 
+/** The call ringtone to tell the server: one of ours (a phone's own file is not a channel, so none). */
+function ringtoneForCalls(): string | null {
+  return ringtone.selected === "custom" ? null : ringtone.selected;
+}
+
 /**
  * Asks once for permission, sends this phone's push token to the server,
  * and opens the right chat or post when a notification is tapped (also
@@ -30,6 +37,10 @@ let savedToken: string | null = null;
  */
 export function startNativePush(accessToken: string, targets: PushTargets): () => void {
   let live = true;
+  // Choosing another ringtone: the server learns it at once, so the next call rings with it.
+  const unsubscribeRingtone = ringtone.subscribe(() => {
+    if (savedToken) void pushApi.saveDeviceToken(accessToken, savedToken, Platform.OS, ringtoneForCalls()).catch(() => undefined);
+  });
   const open = (data: unknown) => {
     const target = pushTarget(data);
     if (target.chat) targets.onOpenChat(target.chat);
@@ -64,6 +75,21 @@ export function startNativePush(accessToken: string, targets: PushTargets): () =
           lightColor: "#B81C3C",
           lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
         });
+        // One channel per call ringtone, so a call rings with the one this phone chose.
+        for (const r of RINGTONES) {
+          await Notifications.setNotificationChannelAsync(`incoming_calls_${r.key}`, {
+            name: `Calls (${r.name})`,
+            importance: Notifications.AndroidImportance.MAX,
+            sound: r.key,
+            audioAttributes: {
+              usage: Notifications.AndroidAudioUsage.NOTIFICATION_RINGTONE,
+              contentType: Notifications.AndroidAudioContentType.SONIFICATION,
+            },
+            vibrationPattern: [0, 400, 200, 400],
+            lightColor: "#B81C3C",
+            lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+          });
+        }
         // A chat set to Silent: shows like any other, without a sound.
         await Notifications.setNotificationChannelAsync("quiet", {
           name: "Quiet chats",
@@ -93,7 +119,8 @@ export function startNativePush(accessToken: string, targets: PushTargets): () =
       const { data: token } = await Notifications.getExpoPushTokenAsync(projectId ? { projectId } : undefined);
       if (!live) return;
       savedToken = token;
-      await pushApi.saveDeviceToken(accessToken, token, Platform.OS);
+      await ringtone.load();
+      await pushApi.saveDeviceToken(accessToken, token, Platform.OS, ringtoneForCalls());
     } catch {
       // Notifications are optional; nothing else should stop because of them.
     }
@@ -145,6 +172,7 @@ export function startNativePush(accessToken: string, targets: PushTargets): () =
 
   return () => {
     live = false;
+    unsubscribeRingtone();
     tapped.remove();
   };
 }

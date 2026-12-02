@@ -47,7 +47,7 @@ function isExpoToken(token) {
   return typeof token === "string" && token.length <= 255 && /^Expo(nent)?PushToken\[[^\]]+\]$/.test(token);
 }
 
-async function saveDeviceToken(userId, token, platform) {
+async function saveDeviceToken(userId, token, platform, ringtone) {
   if (!isExpoToken(token)) {
     const err = new Error("A valid device push token is required.");
     err.status = 400;
@@ -55,10 +55,12 @@ async function saveDeviceToken(userId, token, platform) {
   }
   const os = ["android", "ios"].includes(platform) ? platform : "android";
   // One phone, one account: a token moves to whoever signed in last.
+  // The ringtone this phone chose for calls (only a known one is kept).
+  const ringKey = CALL_RINGTONES.includes(ringtone) ? ringtone : null;
   await query(
-    `INSERT INTO device_push_tokens (token, user_id, platform) VALUES (?, ?, ?)
-     ON DUPLICATE KEY UPDATE user_id = VALUES(user_id), platform = VALUES(platform)`,
-    [token, userId, os],
+    `INSERT INTO device_push_tokens (token, user_id, platform, call_ringtone) VALUES (?, ?, ?, ?)
+     ON DUPLICATE KEY UPDATE user_id = VALUES(user_id), platform = VALUES(platform), call_ringtone = VALUES(call_ringtone)`,
+    [token, userId, os, ringKey],
   );
   return { ok: true };
 }
@@ -96,15 +98,29 @@ function expoMessages(tokens, payload) {
   }));
 }
 
+/** The call ringtones the app ships (each one is also a notification channel on the phone). */
+const CALL_RINGTONES = ["classic", "soft_bell", "marimba", "sitar", "bansuri", "piano", "digital", "chime", "romantic", "retro", "tabla", "calm"];
+
+/** The notification channel a call rings on, for the ringtone a phone chose (the default call sound when none). */
+function callChannelFor(ringtone) {
+  return CALL_RINGTONES.includes(ringtone) ? `incoming_calls_${ringtone}` : "incoming_calls";
+}
+
+/** One message per phone. A call rings on the channel of that phone's own ringtone. */
+function messagesFor(rows, payload) {
+  if (payload?.type !== "incoming_call") return expoMessages(rows.map((row) => row.token), payload);
+  return rows.flatMap((row) => expoMessages([row.token], payload).map((message) => ({ ...message, channelId: callChannelFor(row.call_ringtone) })));
+}
+
 async function notifyDevices(userId, payload) {
-  const rows = await query("SELECT token FROM device_push_tokens WHERE user_id = ?", [userId]);
+  const rows = await query("SELECT token, call_ringtone FROM device_push_tokens WHERE user_id = ?", [userId]);
   if (!rows.length) return;
   const tokens = rows.map((row) => row.token);
   try {
     const response = await fetch(EXPO_PUSH_URL, {
       method: "POST",
       headers: { Accept: "application/json", "Content-Type": "application/json" },
-      body: JSON.stringify(expoMessages(tokens, payload)),
+      body: JSON.stringify(messagesFor(rows, payload)),
       signal: AbortSignal.timeout(10000),
     });
     const result = await response.json().catch(() => ({}));
@@ -159,6 +175,7 @@ module.exports = {
   removeSubscription,
   notifyUser,
   saveDeviceToken,
+  callChannelFor,
   removeDeviceToken,
   isExpoToken,
   expoMessages,

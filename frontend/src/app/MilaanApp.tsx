@@ -67,6 +67,7 @@ import { PremiumScreen } from "../features/premium/screens/PremiumScreen";
 import { APP_MAX_WIDTH, PHONE_WIDTH } from "../layout/breakpoints";
 import { useLayout } from "../layout/useLayout";
 import { ErrorBoundary } from "../components/ErrorBoundary";
+import { AppUpdatePrompt } from "../features/app/AppUpdatePrompt";
 import { configureAnalyticsConsent, track } from "../lib/telemetry";
 import { CallHost } from "../features/chat/CallHost";
 import { YourActivityScreen } from "../features/profile/screens/YourActivityScreen";
@@ -4344,6 +4345,7 @@ export default function App() {
       ) : (
         <MilaanApp />
       )}
+      <AppUpdatePrompt />
     </ErrorBoundary>
   );
 }

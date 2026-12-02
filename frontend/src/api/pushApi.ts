@@ -38,10 +38,11 @@ export const pushApi = {
   },
 
   /** The phone app's Expo push token (Android / iPhone notifications). */
-  async saveDeviceToken(accessToken: string, token: string, platform: string) {
+  /** `ringtone` is the call ringtone this phone plays (null for its own file or none). */
+  async saveDeviceToken(accessToken: string, token: string, platform: string, ringtone: string | null = null) {
     return authFetch("/push/device", accessToken, {
       method: "POST",
-      body: JSON.stringify({ token, platform }),
+      body: JSON.stringify({ token, platform, ringtone }),
     });
   },
 
