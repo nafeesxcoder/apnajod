@@ -4032,7 +4032,16 @@ function ChatBubble({
   if (message.type === "call" && message.call) {
     const video = message.call.mode === "video";
     const declined = message.call.outcome === "declined";
-    const when = new Date(message.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    // How long ago the call came: "5 min ago", "2 hr ago", then the date.
+    const ago = (ms: number) => {
+      const minutes = Math.max(0, Math.round((Date.now() - ms) / 60000));
+      if (minutes < 1) return "just now";
+      if (minutes < 60) return `${minutes} min ago`;
+      const hours = Math.round(minutes / 60);
+      if (hours < 24) return `${hours} hr ago`;
+      return new Date(ms).toLocaleDateString([], { day: "numeric", month: "short" });
+    };
+    const when = ago(message.createdAt);
     return (
       <View style={{ alignItems: "center", marginVertical: 10 }}>
         <View

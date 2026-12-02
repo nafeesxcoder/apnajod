@@ -137,6 +137,11 @@ export function LudoScreen({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [rolling, setRolling] = useState(false);
+  // The number the dice lands on, shown before the board moves.
+  const [landing, setLanding] = useState<number | null>(null);
+  // While a roll is landing, game updates wait here; the tokens move only once the dice has settled.
+  const holdingRoll = useRef(false);
+  const heldUpdate = useRef<LudoGame | null>(null);
   const [matches, setMatches] = useState<MutualMatchSummary[]>([]);
   const [picked, setPicked] = useState<string[]>([]);
   const [count, setCount] = useState(2);
@@ -205,7 +210,13 @@ export function LudoScreen({
     const socket = getChatSocket();
     if (!socket || !gameId) return;
     const onUpdate = (next: LudoGame) => {
-      if (next?.id === gameId) setGame((prev) => (!prev || next.version >= prev.version ? next : prev));
+      if (next?.id !== gameId) return;
+      if (holdingRoll.current) {
+        // Keep the newest one; it is shown when the dice has landed.
+        if (!heldUpdate.current || next.version >= heldUpdate.current.version) heldUpdate.current = next;
+        return;
+      }
+      setGame((prev) => (!prev || next.version >= prev.version ? next : prev));
     };
     const onVoice = (data: { gameId: string; users: VoiceUser[] }) => {
       if (data?.gameId === gameId) setVoiceUsers(data.users ?? []);
@@ -301,15 +312,30 @@ export function LudoScreen({
     setVoice(null);
   };
 
-  // The dice keeps tumbling until the new game (with the new number) is on the
-  // screen. Stopping it earlier showed the old number first, then the new one.
+  // The dice tumbles while the server answers, then stops on the new number and
+  // bounces. Only after it has landed do the tokens move (the game update waits).
   const roll = () => {
+    holdingRoll.current = true;
     setRolling(true);
     ludoSound.play("dice");
     void run(async () => {
-      const [next] = await Promise.all([ludoApi.roll(accessToken, gameId!), new Promise((r) => setTimeout(r, 650))]);
-      return next as LudoGame;
-    }).finally(() => setRolling(false));
+      let rolled: LudoGame | null = null;
+      try {
+        const [next] = await Promise.all([ludoApi.roll(accessToken, gameId!), new Promise((r) => setTimeout(r, 650))]);
+        rolled = next as LudoGame;
+        setLanding(rolled.state?.dice ?? null);
+        setRolling(false);
+        // The bounce takes about 350ms; the tokens wait for it.
+        await new Promise((r) => setTimeout(r, 360));
+      } finally {
+        holdingRoll.current = false;
+        setRolling(false);
+      }
+      const held = heldUpdate.current;
+      heldUpdate.current = null;
+      if (!rolled) return undefined;
+      return held && held.id === rolled.id && held.version > rolled.version ? held : rolled;
+    }).finally(() => setLanding(null));
   };
 
   const searchBox = (
@@ -727,7 +753,7 @@ export function LudoScreen({
           style={{ flexDirection: "row", alignItems: "center", gap: 16, borderRadius: 22, padding: 14, borderWidth: 1.5, borderColor: myTurn ? L.gold : L.glassBorder }}
         >
           <Pressable accessibilityRole="button" accessibilityLabel={canRoll ? "Roll the dice" : `Dice ${state.dice ?? ""}`} disabled={!canRoll} onPress={() => void roll()} hitSlop={10}>
-            <Dice value={state.dice} rolling={rolling} live={canRoll} skin={DICE_SKINS[prefs.dice]} />
+            <Dice value={landing ?? state.dice} rolling={rolling} live={canRoll} skin={DICE_SKINS[prefs.dice]} />
           </Pressable>
           <View style={{ flex: 1 }}>
             <Text style={{ fontFamily: fonts.bodyBold, fontSize: 17, color: myTurn ? L.gold : L.text }}>

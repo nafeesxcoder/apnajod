@@ -426,7 +426,7 @@ export function SignUpScreen({
               autoCorrect={false}
               autoComplete="username-new"
               maxLength={20}
-              placeholder="Nafees Ahmad"
+              placeholder="nafees_ahmad"
               placeholderTextColor={colors.muted}
               selectionColor={colors.accent}
               style={[access.input, noWebOutline]}
@@ -689,7 +689,7 @@ export function LogInScreen({
               autoCapitalize="none"
               autoCorrect={false}
               autoComplete="username"
-              placeholder="Nafees Ahmad"
+              placeholder="nafees_ahmad"
               placeholderTextColor={colors.muted}
               selectionColor={colors.accent}
               style={[access.input, noWebOutline]}
@@ -826,7 +826,7 @@ export function ForgotPasswordScreen({
               onChangeText={setIdentifier}
               autoCapitalize="none"
               autoCorrect={false}
-              placeholder="Nafees Ahmad"
+              placeholder="nafees_ahmad"
               placeholderTextColor={colors.muted}
               selectionColor={colors.accent}
               style={[access.input, noWebOutline]}
@@ -1035,7 +1035,7 @@ export function QuickProfileScreen({
               onChangeText={(firstName) => onChange({ ...value, firstName })}
               autoComplete="given-name"
               maxLength={40}
-              placeholder="Nafees Ahmad"
+              placeholder="nafees_ahmad"
               placeholderTextColor={colors.muted}
               selectionColor={colors.accent}
               style={[access.input, noWebOutline]}
