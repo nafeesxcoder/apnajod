@@ -96,9 +96,10 @@ function expoMessages(tokens, payload) {
   }));
 }
 
+/** Sends to the phone app(s). True when the user has one, so the caller knows the phone can show it. */
 async function notifyDevices(userId, payload) {
   const rows = await query("SELECT token FROM device_push_tokens WHERE user_id = ?", [userId]);
-  if (!rows.length) return;
+  if (!rows.length) return false;
   const tokens = rows.map((row) => row.token);
   try {
     const response = await fetch(EXPO_PUSH_URL, {
@@ -120,11 +121,15 @@ async function notifyDevices(userId, payload) {
   } catch (error) {
     console.log(`[PUSH APP FAILED] to user ${userId}: ${error.message}`);
   }
+  return true;
 }
 
 async function notifyUser(userId, payload) {
   // The phone app first - it does not need the website's VAPID keys.
-  await notifyDevices(userId, payload);
+  const onApp = await notifyDevices(userId, payload);
+  // A call rings on the phone app. The website's copy would be a second one with no
+  // ring, so a user with the app gets the call there only.
+  if (onApp && payload?.type === "incoming_call") return;
   if (!env.push.publicKey || !env.push.privateKey) {
     console.log("[PUSH SKIPPED] VAPID keys are not set in .env");
     return;
