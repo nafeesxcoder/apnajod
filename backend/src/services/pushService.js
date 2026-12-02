@@ -90,7 +90,8 @@ function expoMessages(tokens, payload) {
     priority: "high",
     // A call rings on its own channel, with Accept, Decline and Reply on the
     // notification. A call that is not picked up in a minute is dropped.
-    channelId: isCall ? "calls" : extra.silent ? "quiet" : "default",
+    // A new channel id: Android keeps a channel's sound from when it was first made, so the ring lives on "incoming_calls".
+    channelId: isCall ? "incoming_calls" : extra.silent ? "quiet" : "default",
     ...(isCall ? { categoryId: "incoming_call", ttl: 60 } : {}),
   }));
 }

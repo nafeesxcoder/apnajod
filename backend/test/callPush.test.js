@@ -12,7 +12,7 @@ test("an incoming call rings on the calls channel, with Accept, Decline and Repl
     callerName: "Riya",
     mode: "audio",
   });
-  assert.equal(message.channelId, "calls");
+  assert.equal(message.channelId, "incoming_calls");
   assert.equal(message.categoryId, "incoming_call");
   assert.equal(message.priority, "high");
   assert.equal(message.ttl, 60);

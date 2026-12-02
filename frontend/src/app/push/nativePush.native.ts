@@ -47,11 +47,19 @@ export function startNativePush(accessToken: string, targets: PushTargets): () =
           vibrationPattern: [0, 250, 200, 250],
           lightColor: "#B81C3C",
         });
-        // A call rings on its own channel, loud, with the ringtone and buzz.
-        await Notifications.setNotificationChannelAsync("calls", {
-          name: "Calls",
+        // The old "calls" channel kept the default sound from before, and Android never
+        // changes a channel's sound once made. Remove it, and ring on a new channel.
+        await Notifications.deleteNotificationChannelAsync("calls").catch(() => undefined);
+        // A call rings on its own channel, loud, with the ringtone (not the notification
+        // sound) and the buzz.
+        await Notifications.setNotificationChannelAsync("incoming_calls", {
+          name: "Incoming calls",
           importance: Notifications.AndroidImportance.MAX,
           sound: "classic",
+          audioAttributes: {
+            usage: Notifications.AndroidAudioUsage.NOTIFICATION_RINGTONE,
+            contentType: Notifications.AndroidAudioContentType.SONIFICATION,
+          },
           vibrationPattern: [0, 400, 200, 400],
           lightColor: "#B81C3C",
           lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
