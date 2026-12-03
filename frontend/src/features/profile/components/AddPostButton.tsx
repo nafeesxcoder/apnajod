@@ -135,7 +135,7 @@ export function AddPostButton({
           <View style={{ paddingVertical: 6 }}>
             {(
               [
-                ["story", "add-circle-outline", "Story", "A photo or text for 24 hours"],
+                ["story", "add-circle-outline", "Story", "A photo or text"],
                 ["post", "grid-outline", "Post", "Photos on your profile and in the feed"],
               ] as const
             ).map(([kind, icon, label, hint]) => (

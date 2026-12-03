@@ -226,7 +226,7 @@ export function ResponsesSheet({
           )}
 
           <Text style={{ fontFamily: fonts.body, fontSize: 12, color: palette.slate, textAlign: "center", paddingHorizontal: 16, paddingTop: 20 }}>
-            Only you can see this. It goes with your story after 24 hours.
+            Only you can see this.
           </Text>
         </ScrollView>
       )}
