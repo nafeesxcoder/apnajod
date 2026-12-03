@@ -11,6 +11,7 @@ import { fonts, palette, radius } from "../../theme";
 import { canOpenProfile, openProfile } from "./profileLink";
 import { commentThreads, shareText, timeAgo } from "./postFormat";
 import { keyboardBehavior } from "../../layout/keyboardBehavior";
+import { useKeyboardHeight } from "../../layout/useKeyboardHeight";
 
 /**
  * The height you can actually see. On a phone browser the address bar and
@@ -68,6 +69,9 @@ export function Sheet({
   const height = useVisibleHeight();
   const { width } = useWindowDimensions();
   const centred = width >= 700;
+  // With the keyboard up, the sheet must fit above it: its search box and title stay on screen.
+  const keyboard = useKeyboardHeight();
+  const cap = Math.max(0, height - keyboard - 16);
   return (
     <Modal visible={visible} transparent animationType={centred ? "fade" : "slide"} onRequestClose={onClose}>
       <KeyboardAvoidingView
@@ -90,8 +94,8 @@ export function Sheet({
             borderBottomLeftRadius: centred ? 22 : 0,
             borderBottomRightRadius: centred ? 22 : 0,
             overflow: "hidden",
-            maxHeight: centred ? height - 48 : height * 0.9,
-            height: tall ? (centred ? Math.min(height - 48, 720) : height * 0.82) : undefined,
+            maxHeight: centred ? Math.min(height - 48, cap) : Math.min(height * 0.9, cap),
+            height: tall ? (centred ? Math.min(height - 48, 720, cap) : Math.min(height * 0.82, cap)) : undefined,
             width: "100%",
             maxWidth: centred ? 480 : 640,
             alignSelf: "center",
