@@ -307,7 +307,7 @@ export function StoryViewer({
 
             {/* Your own story: who liked it, who voted and the answers. */}
             {loaded && person?.mine && (
-              <OwnStoryBar mediaUrl={story.mediaUrl} onActivity={() => setResponsesFor(story.id)} onMention={() => setMentionOpen(true)} onMore={() => setMenu(true)} />
+              <OwnStoryBar storyId={story.id} accessToken={accessToken} mediaUrl={story.mediaUrl} onActivity={() => setResponsesFor(story.id)} onMention={() => setMentionOpen(true)} onMore={() => setMenu(true)} />
             )}
 
             {/* Someone else's story: reply or react in chat. */}
@@ -462,6 +462,11 @@ export function StoryViewer({
         stickers={stickersNow}
         accessToken={accessToken}
         onClose={() => setResponsesFor(null)}
+        onOpenProfile={(userId) => {
+          setResponsesFor(null);
+          onClose();
+          setTimeout(() => openProfile(userId), 80);
+        }}
       />
 
       {person && story && !person.mine && (

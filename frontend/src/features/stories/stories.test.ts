@@ -38,8 +38,9 @@ describe("stories", () => {
     // "Seen by": one view per story, sent once, only for someone else's story.
     expect(api).toContain("/stories/${storyId}/view");
     expect(viewer).toContain("if (person && !person.mine && !viewSent.has(story.id)) {");
-    expect(read("StoryResponses.tsx")).toContain('title="Seen by"');
-    expect(read("StoryResponses.tsx")).toContain("count={data.views.length}");
+    // Instagram's layout: the views count on top, then "Who viewed your story".
+    expect(read("StoryResponses.tsx")).toContain("<ActivityTabs views={data.views.length} likes={data.likes.length} />");
+    expect(read("StoryResponses.tsx")).toContain("Who viewed your story");
   });
 
   it("labels your own story with who saw and liked it", async () => {

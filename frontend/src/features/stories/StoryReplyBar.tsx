@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Alert, KeyboardAvoidingView, Platform, Pressable, Share, Text, TextInput, View } from "react-native";
+import { Alert, Image, KeyboardAvoidingView, Platform, Pressable, Share, Text, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -256,16 +256,67 @@ export function StoryReplyBar({
   );
 }
 
+/** The newest 3 people who saw your story (the list comes newest first), once each. */
+export function latestViewers(views: { user: { userId: string; name: string; avatarUrl: string | null } }[]) {
+  const seen = new Set<string>();
+  const out: { userId: string; name: string; avatarUrl: string | null }[] = [];
+  for (const { user } of views) {
+    if (seen.has(user.userId)) continue;
+    seen.add(user.userId);
+    out.push({ userId: user.userId, name: user.name, avatarUrl: user.avatarUrl });
+    if (out.length === 3) break;
+  }
+  return out;
+}
+
+/** Up to 3 small overlapping faces, the newest on top (Instagram's Activity button). */
+function ViewerFaces({ faces }: { faces: { userId: string; name: string; avatarUrl: string | null }[] }) {
+  const size = 22;
+  return (
+    <View style={{ flexDirection: "row", height: size }}>
+      {faces.map((face, index) => (
+        <View
+          key={face.userId}
+          style={{
+            width: size,
+            height: size,
+            borderRadius: size / 2,
+            marginLeft: index === 0 ? 0 : -size * 0.4,
+            // The newest (first) sits on top.
+            zIndex: faces.length - index,
+            borderWidth: 1.5,
+            borderColor: "#FFFFFF",
+            backgroundColor: "#7A2449",
+            overflow: "hidden",
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          {face.avatarUrl ? (
+            <Image source={{ uri: face.avatarUrl }} style={{ width: "100%", height: "100%" }} />
+          ) : (
+            <Text style={{ fontFamily: fonts.bodyBold, fontSize: 10, color: "#FFFFFF" }}>{(face.name || "?")[0]!.toUpperCase()}</Text>
+          )}
+        </View>
+      ))}
+    </View>
+  );
+}
+
 /**
  * Your own story, with Instagram's row at the bottom - activity (who saw and
  * liked it), share, mention and more - in one glass dock.
  */
 export function OwnStoryBar({
+  storyId,
+  accessToken,
   mediaUrl,
   onActivity,
   onMention,
   onMore,
 }: {
+  storyId: string;
+  accessToken: string;
   mediaUrl?: string;
   onActivity: () => void;
   /** Mention someone in this story (it is already up). */
@@ -273,6 +324,19 @@ export function OwnStoryBar({
   onMore: () => void;
 }) {
   const insets = useSafeAreaInsets();
+  // Like Instagram: once people have seen it, Activity shows the latest 3 viewers' faces.
+  const [faces, setFaces] = useState<{ userId: string; name: string; avatarUrl: string | null }[]>([]);
+  useEffect(() => {
+    let live = true;
+    setFaces([]);
+    void storyApi
+      .responses(accessToken, storyId)
+      .then((r) => live && setFaces(latestViewers(r.views)))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [accessToken, storyId]);
   const items: { icon: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void }[] = [
     { icon: "people-outline", label: "Activity", onPress: onActivity },
     { icon: "paper-plane-outline", label: "Share to", onPress: () => void shareStory(mediaUrl) },
@@ -293,7 +357,11 @@ export function OwnStoryBar({
               hitSlop={8}
               style={{ alignItems: "center", gap: 2, minWidth: 56 }}
             >
-              <Ionicons name={item.icon} size={22} color="#FFFFFF" />
+              {item.label === "Activity" && faces.length > 0 ? (
+                <ViewerFaces faces={faces} />
+              ) : (
+                <Ionicons name={item.icon} size={22} color="#FFFFFF" />
+              )}
               <Text style={{ fontFamily: fonts.body, fontSize: 11, color: "rgba(255,255,255,0.92)" }}>{item.label}</Text>
             </Pressable>
           ))}
