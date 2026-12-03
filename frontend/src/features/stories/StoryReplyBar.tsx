@@ -282,15 +282,16 @@ export function OwnStoryBar({
   return (
     <View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: 12, paddingBottom: insets.bottom + 10 }}>
       <GlassSurface radius={26}>
-        <View style={{ flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 6, paddingVertical: 12 }}>
+        {/* Slim, close to the Send message bar's height on other people's stories. */}
+        <View style={{ flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 6, paddingVertical: 6 }}>
           {items.map((item) => (
             <Pressable
               key={item.label}
               accessibilityRole="button"
               accessibilityLabel={item.label}
               onPress={item.onPress}
-              hitSlop={6}
-              style={{ alignItems: "center", gap: 5, minWidth: 56 }}
+              hitSlop={8}
+              style={{ alignItems: "center", gap: 2, minWidth: 56 }}
             >
               <Ionicons name={item.icon} size={22} color="#FFFFFF" />
               <Text style={{ fontFamily: fonts.body, fontSize: 11, color: "rgba(255,255,255,0.92)" }}>{item.label}</Text>
