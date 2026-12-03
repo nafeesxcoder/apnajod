@@ -40,7 +40,7 @@ function clipLyrics(raw, start, length) {
   return lines.slice(from).filter((line) => line.at < start + length);
 }
 
-async function create(userId, file, publicBase, music = {}, rawStickers = null, rawAudience = 'all') {
+async function create(userId, file, publicBase, music = {}, rawStickers = null, rawAudience = 'all', rawSharedFrom = null) {
   const { STORY_DIR } = require('../middleware/storyUpload');
   // A song clip, checked before anything is saved (5 to 30 seconds).
   let clip = null;
@@ -85,7 +85,9 @@ async function create(userId, file, publicBase, music = {}, rawStickers = null, 
      VALUES (?, ?, ?, NOW(6) + INTERVAL ${STORY_HOURS} HOUR, ?, ?, ?, ?, ?)`,
     [id, userId, mediaUrl, clip?.trackId ?? null, clip?.start ?? null, clip?.length ?? null, stickers.length ? JSON.stringify(stickers) : null, audience],
   );
-  await stickerService.saveMentions(id, userId, stickers, mediaUrl);
+  // Added from someone's mention (Add to your story): that person is told they were added.
+  const source = await stickerService.mentionSource(userId, rawSharedFrom);
+  await stickerService.saveMentions(id, userId, stickers, mediaUrl, source);
   if (closeIds) await notifyCloseFriends(userId);
   return { id, mediaUrl, music: clip, stickers, closeFriends: audience === 'close' };
 }

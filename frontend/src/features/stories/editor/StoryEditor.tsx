@@ -19,6 +19,7 @@ import {
   STROKE_SIZES,
   TEXT_SIZE,
   addItem,
+  mentionItem,
   addStroke,
   eraseAt,
   isEdited,
@@ -60,7 +61,14 @@ import { CloseFriendsSheet } from "../CloseFriendsSheet";
 import { closeFriendsApi } from "../../../api/closeFriendsApi";
 
 /** The photo picked for a story - or, with `text`, a text story on a coloured background. */
-export type PickedStoryPhoto = { uri: string; width: number; height: number; text?: boolean };
+export type PickedStoryPhoto = {
+  uri: string;
+  width: number;
+  height: number;
+  text?: boolean;
+  /** Add to your story on a mention: starts with that person's @mention sticker, and the story it came from. */
+  mention?: { storyId: string; userId: string; username: string };
+};
 
 type Mode = "idle" | "text" | "draw" | "filters" | "live";
 type Tool = "pen" | "marker" | "eraser";
@@ -145,8 +153,9 @@ export function StoryEditor({
 
   useEffect(() => {
     if (!photo) return;
-    stateRef.current = EMPTY_STATE;
-    setState(EMPTY_STATE);
+    const start = photo.mention ? addItem(EMPTY_STATE, mentionItem(photo.mention)) : EMPTY_STATE;
+    stateRef.current = start;
+    setState(start);
     setHistory([]);
     setMode("idle");
     setEditing(null);
@@ -395,7 +404,7 @@ export function StoryEditor({
         uri = made = await bakeStory({ uri: photo.uri, state, backdrop, frameRef });
         setHideLive(false);
       }
-      await storyApi.create(accessToken, uri, state.music, liveStickers(state), audience);
+      await storyApi.create(accessToken, uri, state.music, liveStickers(state), audience, photo.mention?.storyId);
       onShared();
       onClose();
     } catch (e: any) {

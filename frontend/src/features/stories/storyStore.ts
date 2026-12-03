@@ -42,7 +42,13 @@ export function onStoryChooser(listener: () => void): () => void {
  * A photo to open in the story editor (Your activity → Share again). Kept until
  * the Home tray mounts and takes it, so it works when the user comes from elsewhere.
  */
-export type SharePhoto = { uri: string; width: number; height: number };
+export type SharePhoto = {
+  uri: string;
+  width: number;
+  height: number;
+  /** Add to your story on a mention: the story it came from, and the person who was mentioned in it. */
+  mention?: { storyId: string; userId: string; username: string };
+};
 let pendingSharePhoto: SharePhoto | null = null;
 const sharePhotoListeners = new Set<(photo: SharePhoto) => void>();
 export function openStoryEditorWith(photo: SharePhoto) {

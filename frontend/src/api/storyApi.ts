@@ -119,6 +119,8 @@ export const storyApi = {
     music?: StoryMusic | null,
     stickers: StorySticker[] = [],
     audience: "all" | "close" = "all",
+    /** The story this one is added from (Add to your story on a mention): the person mentioned there is told. */
+    sharedFromStoryId?: string,
   ): Promise<{ id: string; mediaUrl: string }> {
     const body = new FormData();
     // Close friends: only the people on your list see it.
@@ -138,6 +140,7 @@ export const storyApi = {
     }
     // Poll, question and @mention stickers: shown live on top of the photo.
     if (stickers.length) body.append("stickers", JSON.stringify(stickers));
+    if (sharedFromStoryId) body.append("sharedFromStoryId", sharedFromStoryId);
     const response = await fetch(`${API_URL}/stories`, {
       method: "POST",
       headers: { Authorization: `Bearer ${accessToken}` },
@@ -172,10 +175,6 @@ export const storyApi = {
   },
 
   /** A story someone mentioned you in: add it to your own story (a copy for 24 hours). */
-  async addMentionedStory(accessToken: string, storyId: string): Promise<{ added: boolean; storyId: string }> {
-    return authFetch(`/stories/mentioned/${storyId}/add`, accessToken, { method: "POST" });
-  },
-
   async responses(accessToken: string, storyId: string): Promise<StoryResponses> {
     const data = await authFetch(`/stories/${storyId}/responses`, accessToken);
     return { views: data.views || [], likes: data.likes || [], votes: data.votes || [], answers: data.answers || [] };

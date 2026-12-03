@@ -2930,6 +2930,8 @@ export function ChatScreen({
                 <ChatBubble
                   message={message}
                   conversationId={conversationIdFor(match)}
+                  partnerName={match.name}
+                  onOpenHome={() => navigate("home")}
                   status={furthestStatus(
                     deliveryOverrides[message.id],
                     message.status,
@@ -3880,10 +3882,16 @@ function ChatBubble({
   accessToken,
   conversationId,
   onOpenLudo,
+  partnerName,
+  onOpenHome,
 }: {
   accessToken?: string;
   conversationId?: string;
   onOpenLudo?: (gameId: string) => void;
+  /** The person in this chat, for a story they mentioned you in (or you in theirs). */
+  partnerName?: string;
+  /** Goes to Home, where the story editor opens for "Add to your story". */
+  onOpenHome?: () => void;
   message: ChatMessage;
   status: ChatMessage["status"];
   accent?: string;
@@ -4062,7 +4070,7 @@ function ChatBubble({
   if ((message.type === "story_mention" || message.type === "story_mention_added") && message.storyMention) {
     return (
       <View style={{ alignItems: message.mine ? "flex-end" : "flex-start", marginVertical: 6, paddingHorizontal: 10 }}>
-        <StoryMentionCard message={message} accessToken={accessToken} mine={!!message.mine} />
+        <StoryMentionCard message={message} mine={!!message.mine} partnerName={partnerName} onOpenHome={onOpenHome} />
       </View>
     );
   }

@@ -40,6 +40,11 @@ export const QUESTION_WIDTH = 0.62;
 export const MENTION_SIZE = 0.055;
 export const MAX_MENTIONS = 5;
 
+/** The @mention sticker for the person a story was added from, placed where the server would place one. */
+export function mentionItem(person: { userId: string; username: string }): MentionItem {
+  return { id: newId(), kind: "mention", userId: person.userId, username: person.username, x: 0.5, y: 0.7, scale: 1, rotation: 0 };
+}
+
 export type Stroke = {
   id: string;
   tool: "pen" | "marker";

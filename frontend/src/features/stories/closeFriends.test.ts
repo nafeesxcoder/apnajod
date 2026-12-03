@@ -11,7 +11,7 @@ describe("close friends stories", () => {
     const editor = read("editor/StoryEditor.tsx");
     expect(read("editor/StoryDock.tsx")).toContain('"Share to close friends"');
     expect(editor).toContain('if (audience === "close" && closeCount === 0) {');
-    expect(editor).toContain("liveStickers(state), audience);");
+    expect(editor).toContain("liveStickers(state), audience, photo.mention?.storyId);");
     expect(read("../../api/storyApi.ts")).toContain('if (audience === "close") body.append("audience", "close");');
   });
 

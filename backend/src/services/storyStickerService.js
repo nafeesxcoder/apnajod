@@ -139,8 +139,28 @@ async function sendMentionMessage(fromId, toId, message) {
   }
 }
 
-/** Saves a story's mentions, tells each person, and sends each one a chat message with the story. */
-async function saveMentions(storyId, posterId, stickers, mediaUrl) {
+/**
+ * The story a new story was added from, when the one sharing it was mentioned in
+ * that story and it is still up: { storyId, posterId }, or null.
+ */
+async function mentionSource(userId, rawStoryId) {
+  const id = String(rawStoryId || '').slice(0, 36);
+  if (!id) return null;
+  const [row] = await query(
+    `SELECT s.id, s.user_id FROM stories s
+       JOIN story_mentions sm ON sm.story_id = s.id AND sm.user_id = ?
+      WHERE s.id = ? AND s.user_id <> ? AND s.expires_at > NOW(6) LIMIT 1`,
+    [userId, id, userId],
+  );
+  return row ? { storyId: row.id, posterId: row.user_id } : null;
+}
+
+/**
+ * Saves a story's mentions, tells each person, and sends each one a chat message with the story.
+ * `source` is the story this one was added from (see mentionSource): the person who was
+ * mentioned there is told they were added, not mentioned again.
+ */
+async function saveMentions(storyId, posterId, stickers, mediaUrl, source = null) {
   const ids = [...new Set(stickers.filter((s) => s.kind === 'mention').map((s) => s.userId))];
   if (!ids.length) return;
   for (const id of ids) {
@@ -149,8 +169,14 @@ async function saveMentions(storyId, posterId, stickers, mediaUrl) {
   const who = await usernameOf(posterId);
   // Tapping it opens their stories.
   for (const id of ids) {
-    push(id, { title: 'Apnajoda', body: `${who} mentioned you in their story`, storyUserId: posterId });
-    await sendMentionMessage(posterId, id, mentionMessage({ storyId, mediaUrl, who }));
+    if (source && id === source.posterId) {
+      const text = `${who} added your mention to their story`;
+      push(id, { title: 'Apnajoda', body: text, storyUserId: posterId });
+      await sendMentionMessage(posterId, id, mentionMessage({ type: 'story_mention_added', storyId, mediaUrl, who, text }));
+    } else {
+      push(id, { title: 'Apnajoda', body: `${who} mentioned you in their story`, storyUserId: posterId });
+      await sendMentionMessage(posterId, id, mentionMessage({ storyId, mediaUrl, who }));
+    }
   }
 }
 
@@ -492,6 +518,7 @@ module.exports = {
   cleanStickers,
   keepRealMentions,
   saveMentions,
+  mentionSource,
   visibleStory,
   vote,
   answer,
