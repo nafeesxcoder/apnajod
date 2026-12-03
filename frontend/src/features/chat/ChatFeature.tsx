@@ -3202,6 +3202,9 @@ export function ChatScreen({
                 style={[
                   chatStyles.attachmentTray,
                   chatWidth >= 600 && chatStyles.attachmentTrayWide,
+                  // Above the composer even with the keyboard up: the tray is
+                  // absolute, so the box's keyboard padding doesn't lift it.
+                  { bottom: 62 + keyboardInset },
                 ]}
               >
                 <View style={chatStyles.attachmentTrayHeader}>

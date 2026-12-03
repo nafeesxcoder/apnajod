@@ -31,6 +31,12 @@ describe("chat keyboard on Android", () => {
     expect(source).toContain("{ paddingBottom: keyboardInset }");
   });
 
+  it("keeps the Share in chat tray above the keyboard, not behind it", () => {
+    // The tray is absolute, so the box's keyboard padding doesn't lift it:
+    // its own offset has to include the keyboard's height.
+    expect(source).toContain("{ bottom: 62 + keyboardInset }");
+  });
+
   it('never uses the "height" keyboard behaviour on Android anywhere', () => {
     const all = (dir: string): string[] =>
       readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
