@@ -26,6 +26,8 @@ export const chatPrimaryAttachments=[
   // Planning to meet is what the chat is for. "Meet up" with a cup, not
   // "Date" with a calendar, which reads as picking a day.
   {id:'date',label:'Meet up',icon:'cafe',color:'#AA2A44'},
+  // Kundli and Gun Milan with the person you're chatting to.
+  {id:'kundli',label:'Kundli',icon:'planet',color:'#71193E'},
   {id:'more',label:'More',icon:'ellipsis-horizontal',color:'#922351'},
 ] as const;
 
@@ -43,7 +45,7 @@ export const featureSurfaceBudgets:Record<FeatureSurface,number>={
   primary_navigation:4,
   home:3,
   chat_toolbar:5,
-  chat_attachment_primary:5,
+  chat_attachment_primary:6,
   chat_attachment_more:9,
   profile_operations:8,
 };

@@ -56,6 +56,16 @@ describe("chat settings that work", () => {
   it("the Share in chat tray closes on the back button, not the chat", () => {
     expect(chat).toContain('import { useBackToClose } from "../../app/navigation/useBackToClose";');
     expect(chat).toContain("useBackToClose(showAttachments, () => {");
+    // The Android app's back button: the tray isn't a Modal, so it has its own handler.
+    expect(chat).toContain('if (!showAttachments || Platform.OS !== "android") return;');
+    expect(chat).toContain('if (attachmentPage === "more") setAttachmentPage("main");');
+    expect(chat).toContain("else setShowAttachments(false);\n      return true;");
+  });
+
+  it("Kundli sits on the tray's first page, before More, and opens Gun Milan with this person", async () => {
+    const { chatPrimaryAttachments } = await import("../../domain/featureFocus");
+    expect(chatPrimaryAttachments.map((a) => a.id)).toEqual(["camera", "gallery", "games", "date", "kundli", "more"]);
+    expect(chat).toContain("openKundli(profileIdFor(match), match.name);");
   });
 
   it("no longer lists sample profiles as your conversations", () => {

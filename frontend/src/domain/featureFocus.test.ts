@@ -12,11 +12,12 @@ describe('feature focus',()=>{
     expect(featureCatalog.filter(item=>item.tier==='delight').every(item=>item.entry==='chat_attachment')).toBe(true);
   });
 
-  it('keeps the first attachment page focused on five high-frequency actions',()=>{
+  it('keeps the first attachment page focused on five actions and More',()=>{
     const snapshot=buildFeatureFocusSnapshot();
     // Date planning is back as a plan made in the chat itself (no separate
     // screen); location moved to page two. Games moved up; documents down.
-    expect(chatPrimaryAttachments.map(item=>item.id)).toEqual(['camera','gallery','games','date','more']);
+    // Kundli (Gun Milan with this person) is the fifth, before More.
+    expect(chatPrimaryAttachments.map(item=>item.id)).toEqual(['camera','gallery','games','date','kundli','more']);
     expect(snapshot.primaryAttachmentCount).toBe(featureSurfaceBudgets.chat_attachment_primary);
     expect(snapshot.primaryAttachmentOverflow).toBe(0);
     expect(snapshot.duplicatePrimaryAttachmentIds).toHaveLength(0);

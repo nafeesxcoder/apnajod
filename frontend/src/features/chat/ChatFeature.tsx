@@ -15,6 +15,7 @@ import {
   ActivityIndicator,
   Alert,
   Animated,
+  BackHandler,
   Easing,
   Image,
   KeyboardAvoidingView,
@@ -148,7 +149,8 @@ import {
   type GifLibraryEntry,
 } from "../../domain/chatExperience";
 import { dateLifecycleCopy } from "../../domain/dateLifecycle";
-import { conversationIdFor } from "../../domain/matchIdentity";
+import { conversationIdFor, profileIdFor } from "../../domain/matchIdentity";
+import { openKundli } from "../kundli/kundliStore";
 import {
   GamePlaySheet,
   KnowMeSetupSheet,
@@ -1118,6 +1120,18 @@ export function ChatScreen({
     setShowAttachments(false);
     setAttachmentPage("main");
   });
+  // The Android app: the tray is not a Modal, so catch the back button here.
+  // Added after the app's own back handler, so this one runs first.
+  useEffect(() => {
+    if (!showAttachments || Platform.OS !== "android") return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      // On the second page, back goes to the first; on the first, it closes.
+      if (attachmentPage === "more") setAttachmentPage("main");
+      else setShowAttachments(false);
+      return true;
+    });
+    return () => sub.remove();
+  }, [showAttachments, attachmentPage]);
   const [showEmoji, setShowEmoji] = useState(previewState === "chat-emoji");
   const [recordingPreviewVisible, setRecordingPreviewVisible] = useState(
     previewState === "chat-recording",
@@ -2075,6 +2089,13 @@ export function ChatScreen({
     }
     if (id === "more") {
       setAttachmentPage("more");
+      return;
+    }
+    if (id === "kundli") {
+      // Gun Milan with this person (the sheet asks for your own Kundli if it's missing).
+      setShowAttachments(false);
+      setAttachmentPage("main");
+      openKundli(profileIdFor(match), match.name);
       return;
     }
     if (id === "date") {
