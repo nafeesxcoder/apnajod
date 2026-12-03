@@ -32,7 +32,7 @@
     },
     "android": {
       "package": "com.apnajoda.app",
-      "versionCode": 7,
+      "versionCode": 9,
       "allowBackup": false,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
@@ -58,6 +58,7 @@
       "backgroundColor": "#FBF4FF"
     },
     "plugins": [
+      "./plugins/withCallScreen.js",
       [
         "expo-image-picker",
         {

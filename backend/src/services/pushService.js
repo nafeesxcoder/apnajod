@@ -82,20 +82,22 @@ function expoMessages(tokens, payload) {
   // Android reads the notification category from the data itself, so a call
   // carries categoryId inside data too (that is where Accept, Decline, Reply come from).
   const callData = isCall ? { ...extra, categoryId: "incoming_call" } : extra;
-  return tokens.map((to) => ({
-    to,
-    title: title || "Apnajoda",
-    body: body || "",
-    data: callData,
-    // A chat set to Silent: no sound, on Android's quiet channel.
-    sound: extra.silent ? null : "default",
-    priority: "high",
-    // A call rings on its own channel, with Accept, Decline and Reply on the
-    // notification. A call that is not picked up in a minute is dropped.
-    // A new channel id: Android keeps a channel's sound from when it was first made, so the ring lives on "incoming_calls".
-    channelId: isCall ? "incoming_calls" : extra.silent ? "quiet" : "default",
-    ...(isCall ? { categoryId: "incoming_call", ttl: 60 } : {}),
-  }));
+  return tokens.map((to) => {
+    // A call is data only: the phone's own full-screen call screen shows it and rings
+    // the ringtone the person chose. A message with a title would show by itself, with
+    // no call screen. A call that is not picked up in a minute is dropped.
+    if (isCall) return { to, data: callData, priority: "high", ttl: 60 };
+    return {
+      to,
+      title: title || "Apnajoda",
+      body: body || "",
+      data: callData,
+      // A chat set to Silent: no sound, on Android's quiet channel.
+      sound: extra.silent ? null : "default",
+      priority: "high",
+      channelId: extra.silent ? "quiet" : "default",
+    };
+  });
 }
 
 /** The call ringtones the app ships (each one is also a notification channel on the phone). */
@@ -109,7 +111,8 @@ function callChannelFor(ringtone) {
 /** One message per phone. A call rings on the channel of that phone's own ringtone. */
 function messagesFor(rows, payload) {
   if (payload?.type !== "incoming_call") return expoMessages(rows.map((row) => row.token), payload);
-  return rows.flatMap((row) => expoMessages([row.token], payload).map((message) => ({ ...message, channelId: callChannelFor(row.call_ringtone) })));
+  // The ringtone rides in the data, so the phone's call screen loops that one (the default when none).
+  return rows.flatMap((row) => expoMessages([row.token], { ...payload, ringtone: CALL_RINGTONES.includes(row.call_ringtone) ? row.call_ringtone : "soft_bell" }));
 }
 
 async function notifyDevices(userId, payload) {

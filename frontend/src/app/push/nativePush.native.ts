@@ -1,4 +1,4 @@
-import { Platform } from "react-native";
+import { Linking, Platform } from "react-native";
 import Constants from "expo-constants";
 import * as Notifications from "expo-notifications";
 
@@ -25,6 +25,30 @@ Notifications.setNotificationHandler({
 
 let savedToken: string | null = null;
 
+/**
+ * The full-screen call screen opens the app with the choice made there:
+ * apnajoda://incoming-call?action=accept|decline&callId=...&callerId=...&callerName=...&mode=...
+ */
+function parseCallUrl(url: string | null): { action: string; callId: string; callerId: string; callerName: string; mode: string } | null {
+  if (!url) return null;
+  const match = url.match(/^apnajoda:\/\/incoming-call\?(.*)$/);
+  if (!match) return null;
+  const values: Record<string, string> = {};
+  for (const pair of (match[1] ?? "").split("&")) {
+    const at = pair.indexOf("=");
+    const key = at < 0 ? pair : pair.slice(0, at);
+    const value = at < 0 ? "" : pair.slice(at + 1);
+    values[decodeURIComponent(key)] = decodeURIComponent(value.replace(/\+/g, " "));
+  }
+  return {
+    action: values.action ?? "",
+    callId: values.callId ?? "",
+    callerId: values.callerId ?? "",
+    callerName: values.callerName ?? "",
+    mode: values.mode ?? "audio",
+  };
+}
+
 /** The call ringtone to tell the server: one of ours (a phone's own file is not a channel, so none). */
 function ringtoneForCalls(): string | null {
   return ringtone.selected === "custom" ? null : ringtone.selected;
@@ -41,6 +65,24 @@ export function startNativePush(accessToken: string, targets: PushTargets): () =
   const unsubscribeRingtone = ringtone.subscribe(() => {
     if (savedToken) void pushApi.saveDeviceToken(accessToken, savedToken, Platform.OS, ringtoneForCalls()).catch(() => undefined);
   });
+  // The full-screen call screen: Accept opens the call, Decline turns it down (the app opens with the choice).
+  const onCallUrl = (url: string | null) => {
+    const call = parseCallUrl(url);
+    if (!call || !call.callId) return;
+    if (call.action === "accept") {
+      showIncomingCall({
+        callId: call.callId,
+        callerId: call.callerId,
+        callerName: call.callerName,
+        mode: call.mode === "video" ? "video" : "audio",
+        autoAccept: true,
+      });
+    } else if (call.action === "decline") {
+      void callApi.respond(accessToken, call.callId, false).catch(() => undefined);
+    }
+  };
+  const linkSub = Linking.addEventListener("url", ({ url }) => onCallUrl(url));
+  void Linking.getInitialURL().then(onCallUrl).catch(() => undefined);
   const open = (data: unknown) => {
     const target = pushTarget(data);
     if (target.chat) targets.onOpenChat(target.chat);
@@ -173,6 +215,7 @@ export function startNativePush(accessToken: string, targets: PushTargets): () =
   return () => {
     live = false;
     unsubscribeRingtone();
+    linkSub.remove();
     tapped.remove();
   };
 }
