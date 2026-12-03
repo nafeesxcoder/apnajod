@@ -41,6 +41,13 @@ export const chatMoreAttachments=[
   {id:'back',label:'Back',icon:'arrow-back',color:'#922351'},
 ] as const;
 
+// The Kundli page: Gun Milan with this person, or set your own (as in Settings and Match Filters).
+export const chatKundliAttachments=[
+  {id:'gun-milan',label:'Gun Milan',icon:'heart-circle',color:'#B0245F'},
+  {id:'my-kundli',label:'My Kundli',icon:'planet',color:'#71193E'},
+  {id:'back',label:'Back',icon:'arrow-back',color:'#922351'},
+] as const;
+
 export const featureSurfaceBudgets:Record<FeatureSurface,number>={
   primary_navigation:4,
   home:3,

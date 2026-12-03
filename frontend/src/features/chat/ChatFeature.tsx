@@ -150,7 +150,7 @@ import {
 } from "../../domain/chatExperience";
 import { dateLifecycleCopy } from "../../domain/dateLifecycle";
 import { conversationIdFor, profileIdFor } from "../../domain/matchIdentity";
-import { openKundli } from "../kundli/kundliStore";
+import { openKundli, openKundliEditor } from "../kundli/kundliStore";
 import {
   GamePlaySheet,
   KnowMeSetupSheet,
@@ -159,6 +159,7 @@ import {
 } from "./games/LiveGames";
 import { gamesApi, type GameKind } from "../../api/gamesApi";
 import {
+  chatKundliAttachments,
   chatMoreAttachments,
   chatPrimaryAttachments,
 } from "../../domain/featureFocus";
@@ -1114,7 +1115,7 @@ export function ChatScreen({
   const [showAttachments, setShowAttachments] = useState(
     previewState === "chat-attachments",
   );
-  const [attachmentPage, setAttachmentPage] = useState<"main" | "more">("main");
+  const [attachmentPage, setAttachmentPage] = useState<"main" | "more" | "kundli">("main");
   // The Share in chat tray is a popup: the phone's back button closes it, not the chat.
   useBackToClose(showAttachments, () => {
     setShowAttachments(false);
@@ -1125,8 +1126,8 @@ export function ChatScreen({
   useEffect(() => {
     if (!showAttachments || Platform.OS !== "android") return;
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      // On the second page, back goes to the first; on the first, it closes.
-      if (attachmentPage === "more") setAttachmentPage("main");
+      // On another page (More, Kundli), back goes to the first; on the first, it closes.
+      if (attachmentPage !== "main") setAttachmentPage("main");
       else setShowAttachments(false);
       return true;
     });
@@ -2092,10 +2093,21 @@ export function ChatScreen({
       return;
     }
     if (id === "kundli") {
-      // Gun Milan with this person (the sheet asks for your own Kundli if it's missing).
+      // Two choices on their own page: Gun Milan with this person, or set your own Kundli.
+      setAttachmentPage("kundli");
+      return;
+    }
+    if (id === "gun-milan") {
       setShowAttachments(false);
       setAttachmentPage("main");
       openKundli(profileIdFor(match), match.name);
+      return;
+    }
+    if (id === "my-kundli") {
+      // The same editor as Settings and Match Filters.
+      setShowAttachments(false);
+      setAttachmentPage("main");
+      openKundliEditor();
       return;
     }
     if (id === "date") {
@@ -3236,21 +3248,29 @@ export function ChatScreen({
                     >
                       {attachmentPage === "main"
                         ? "Share in chat"
-                        : "More ways to connect"}
+                        : attachmentPage === "kundli"
+                          ? "Kundli"
+                          : "More ways to connect"}
                     </Text>
                     <Text style={chatStyles.attachmentTrayBody}>
                       {attachmentPage === "main"
                         ? "Photos, video, files, places and meet-up plans."
-                        : "Play together, create a poll or turn on privacy tools."}
+                        : attachmentPage === "kundli"
+                          ? `See your Gun Milan with ${displayName}, or set your own Kundli.`
+                          : "Play together, create a poll or turn on privacy tools."}
                     </Text>
                   </View>
-                  <Text style={chatStyles.attachmentTrayPage}>
-                    {attachmentPage === "main" ? "1 / 2" : "2 / 2"}
-                  </Text>
+                  {attachmentPage !== "kundli" && (
+                    <Text style={chatStyles.attachmentTrayPage}>
+                      {attachmentPage === "main" ? "1 / 2" : "2 / 2"}
+                    </Text>
+                  )}
                 </View>
                 {(attachmentPage === "main"
                   ? chatPrimaryAttachments
-                  : chatMoreAttachments
+                  : attachmentPage === "kundli"
+                    ? chatKundliAttachments
+                    : chatMoreAttachments
                 )
                   .filter((item) => !isCoupleMode || item.id !== "spark")
                   .map((item) => (
