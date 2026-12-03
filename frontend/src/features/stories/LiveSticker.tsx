@@ -1,8 +1,9 @@
-import { Pressable, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 
 import { fonts, palette } from "../../theme";
-import { MENTION_SIZE, POLL_WIDTH, QUESTION_WIDTH, type LiveItem } from "./editor/model";
+import { MENTION_SIZE, MENTION_TONES, POLL_WIDTH, QUESTION_WIDTH, type LiveItem } from "./editor/model";
 import { MusicSticker, type StickerMusic } from "./MusicSticker";
 
 /** What a live sticker can do when someone watches the story (not while editing). */
@@ -44,10 +45,18 @@ export function LiveSticker({
   }
 
   if (item.kind === "mention") {
+    // Like Instagram's: an @username on a gradient, which tapping in the editor changes.
     const size = MENTION_SIZE * u;
+    const [from, to] = MENTION_TONES[(item.tone ?? 0) % MENTION_TONES.length]!;
+    // The gradient is a background layer, not the container: on Android LinearGradient cannot hold children, so text inside it is never drawn.
     const body = (
-      <View style={{ backgroundColor: "#FFFFFF", borderRadius: size, paddingHorizontal: size * 0.55, paddingVertical: size * 0.22, ...shadow }}>
-        <Text style={{ fontFamily: fonts.bodyBold, fontSize: size, lineHeight: size * 1.25, color: palette.crimson }}>@{item.username}</Text>
+      <View style={{ borderRadius: size, backgroundColor: from, ...shadow }}>
+        <View style={{ borderRadius: size, overflow: "hidden", paddingHorizontal: size * 0.55, paddingVertical: size * 0.22 }}>
+          <LinearGradient colors={[from, to]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[StyleSheet.absoluteFill, { borderRadius: size }]} />
+          <Text numberOfLines={1} style={{ fontFamily: fonts.bodyBold, fontSize: size, lineHeight: size * 1.25, color: "#FFFFFF" }}>
+            @{item.username}
+          </Text>
+        </View>
       </View>
     );
     return actions?.onOpenProfile ? (

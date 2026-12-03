@@ -183,15 +183,17 @@ export function DraggableItem({
   }, []);
 
   const pose = live ?? item;
+  // A box twice the frame's size, centred on the item's point. Not height 0: on
+  // Android a Text inside a zero-height box is measured as 0 tall and never shows.
   return (
     <View
       pointerEvents="box-none"
       style={{
         position: "absolute",
         left: pose.x * frame.width - frame.width,
-        top: pose.y * frame.height,
+        top: pose.y * frame.height - frame.height,
         width: frame.width * 2,
-        height: 0,
+        height: frame.height * 2,
         alignItems: "center",
         justifyContent: "center",
       }}

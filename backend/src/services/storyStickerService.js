@@ -13,6 +13,8 @@ const MAX_MENTIONS = 5;
 const MAX_ANSWER = 300;
 /** Answers one person may send to one story. */
 const MAX_ANSWERS_EACH = 5;
+/** How many colour gradients an @mention sticker cycles through when tapped (the app has the same list). */
+const MENTION_TONES = 5;
 const MUSIC_STYLES = ['card', 'pill', 'lyrics'];
 const LYRIC_FONTS = ['classic', 'box', 'glow'];
 
@@ -74,7 +76,8 @@ function cleanStickers(raw) {
       const userId = String(item.userId || '').slice(0, 36);
       const username = text(item.username, 40);
       if (!userId || !username) continue;
-      out.push({ ...place, kind: 'mention', userId, username });
+      const tone = Number.isInteger(item.tone) && item.tone >= 0 && item.tone < MENTION_TONES ? item.tone : 0;
+      out.push({ ...place, kind: 'mention', userId, username, tone });
       mentions += 1;
     } else if (item.kind === 'music' && musics < 1) {
       // The song's sticker: a card, a small pill, or the words as they play.

@@ -262,7 +262,8 @@ export function StoryViewer({
                       <View
                         key={sticker.id}
                         pointerEvents="box-none"
-                        style={{ position: "absolute", left: sticker.x * fw - fw, top: sticker.y * fh, width: fw * 2, height: 0, alignItems: "center", justifyContent: "center" }}
+                        // Twice the frame's size, centred on the sticker (height 0 makes Android draw its text 0 tall).
+                        style={{ position: "absolute", left: sticker.x * fw - fw, top: sticker.y * fh - fh, width: fw * 2, height: fh * 2, alignItems: "center", justifyContent: "center" }}
                       >
                         <View style={{ transform: [{ rotate: `${sticker.rotation}deg` }, { scale: sticker.scale }] }}>
                           <LiveSticker

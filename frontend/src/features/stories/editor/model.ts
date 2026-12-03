@@ -20,7 +20,7 @@ export type StickerItem = Placed & { kind: "emoji" | "time" | "date" | "greeting
  */
 export type PollItem = Placed & { kind: "poll"; question: string; options: [string, string] };
 export type QuestionItem = Placed & { kind: "question"; prompt: string };
-export type MentionItem = Placed & { kind: "mention"; userId: string; username: string };
+export type MentionItem = Placed & { kind: "mention"; userId: string; username: string; tone?: number };
 /** The song's sticker: a card, a pill or the words as they play. Shown live, so it moves with the song. */
 export type MusicItem = Placed & { kind: "music"; style: MusicStyle; lyricFont?: LyricFont };
 export type LiveItem = PollItem | QuestionItem | MentionItem | MusicItem;
@@ -42,8 +42,20 @@ export const MAX_MENTIONS = 5;
 
 /** The @mention sticker for the person a story was added from, placed where the server would place one. */
 export function mentionItem(person: { userId: string; username: string }): MentionItem {
-  return { id: newId(), kind: "mention", userId: person.userId, username: person.username, x: 0.5, y: 0.7, scale: 1, rotation: 0 };
+  return { id: newId(), kind: "mention", userId: person.userId, username: person.username, x: 0.5, y: 0.7, scale: 1, rotation: 0, tone: 0 };
 }
+
+/** The gradients an @mention sticker cycles through when tapped (the server keeps the same count). */
+export const MENTION_TONES: readonly [string, string][] = [
+  ["#B0245F", "#FF7A3D"],
+  ["#7B2FF7", "#F107A3"],
+  ["#0F9B8E", "#3DDC84"],
+  ["#FF512F", "#F09819"],
+  ["#1D2671", "#C33764"],
+];
+
+/** The next gradient after this one, round again after the last. */
+export const nextMentionTone = (tone: number | undefined): number => ((tone ?? 0) + 1) % MENTION_TONES.length;
 
 export type Stroke = {
   id: string;

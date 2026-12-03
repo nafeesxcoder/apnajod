@@ -20,6 +20,7 @@ import {
   TEXT_SIZE,
   addItem,
   mentionItem,
+  nextMentionTone,
   addStroke,
   eraseAt,
   isEdited,
@@ -561,6 +562,10 @@ export function StoryEditor({
                       const look = nextMusicLook(tapped, !!stickerMusic?.lyrics.length);
                       commit(updateItem(stateRef.current, id, { style: look.style, lyricFont: look.lyricFont }));
                       showToast(look.style === "card" ? "Card" : look.style === "pill" ? "Small" : `Lyrics · ${look.lyricFont === "box" ? "Box" : look.lyricFont === "glow" ? "Glow" : "Classic"}`);
+                    }
+                    else if (tapped?.kind === "mention") {
+                      // Tap: the next gradient, like Instagram's mention sticker.
+                      commit(updateItem(stateRef.current, id, { tone: nextMentionTone(tapped.tone) }));
                     }
                     else if (tapped?.kind === "poll" || tapped?.kind === "question") {
                       setLiveDraft({ kind: tapped.kind, id });
