@@ -262,6 +262,14 @@ export function Dice({ value, rolling, size = 66, live, skin }: { value: number 
   useEffect(() => {
     if (!rolling) {
       if (value) setFace(value);
+      // Finish the turn to a full 360 (looks the same as 0), so it always lands straight.
+      // Resetting to 0 straight after stopping the native spin could leave it tilted.
+      spin.stopAnimation((at) => {
+        if (at <= 0 || at >= 1) return;
+        Animated.timing(spin, { toValue: 1, duration: Math.max(80, (1 - at) * 380), easing: Easing.out(Easing.quad), useNativeDriver: true }).start(
+          ({ finished }) => finished && spin.setValue(0),
+        );
+      });
       // Lands with a little bounce.
       Animated.sequence([
         Animated.timing(hop, { toValue: -0.25, duration: 90, useNativeDriver: true }),
@@ -269,6 +277,9 @@ export function Dice({ value, rolling, size = 66, live, skin }: { value: number 
       ]).start();
       return;
     }
+    // A fresh roll spins from 0 (any landing turn still running stops first).
+    spin.stopAnimation();
+    spin.setValue(0);
     const timer = setInterval(() => setFace(1 + Math.floor(Math.random() * 6)), 70);
     const anim = Animated.loop(
       Animated.parallel([
@@ -283,7 +294,6 @@ export function Dice({ value, rolling, size = 66, live, skin }: { value: number 
     return () => {
       clearInterval(timer);
       anim.stop();
-      spin.setValue(0);
     };
   }, [rolling, value, spin, hop]);
 

@@ -224,3 +224,13 @@ describe("Ludo settings, store and the daily spin", () => {
     expect(read("src/features/ludo/LudoStore.tsx")).toContain("coinsApi.unlock(accessToken, item.key)");
   });
 });
+
+describe("the dice lands straight", () => {
+  it("finishes its turn to a full 360 instead of snapping to 0 after the native spin stops", () => {
+    const bits = readFileSync(join(__dirname, "LudoBits.tsx"), "utf8").replace(/\r\n/g, "\n");
+    expect(bits).toContain("spin.stopAnimation((at) => {");
+    expect(bits).toContain("Animated.timing(spin, { toValue: 1, duration: Math.max(80, (1 - at) * 380)");
+    // No reset right after stopping the loop: that could leave the dice tilted.
+    expect(bits).not.toContain("anim.stop();\n      spin.setValue(0);");
+  });
+});
