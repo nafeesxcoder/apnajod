@@ -36,8 +36,9 @@ describe("poll, question and @mention stickers", () => {
   it("show the owner who liked, voted and answered, only on their own story", () => {
     const viewer = read("StoryViewer.tsx");
     expect(viewer).toContain("{loaded && person?.mine && (");
-    expect(read("StoryResponses.tsx")).toContain('title="Likes"');
-    expect(read("StoryResponses.tsx")).toContain("count={data.likes.length}");
+    // Likes are a tab at the top (likers also come first among the viewers), not a section below.
+    expect(read("StoryResponses.tsx")).toContain("likes={data.likes.length}");
+    expect(read("StoryResponses.tsx")).not.toContain('title="Likes"');
     expect(read("StoryResponses.tsx")).toContain("Only you can see this.");
     expect(read("StoryResponses.tsx")).not.toContain("after 24 hours");
   });

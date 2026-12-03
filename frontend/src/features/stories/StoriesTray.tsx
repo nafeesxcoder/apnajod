@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { Image, Platform, Pressable, ScrollView, Text, View } from "react-native";
+import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import * as ImagePicker from "expo-image-picker";
+import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 
 import type { StoryPerson } from "../../api/storyApi";
@@ -184,23 +185,34 @@ export function StoriesTray({
       />
       <StoryEditor photo={picked} accessToken={accessToken} onClose={() => setPicked(null)} onShared={() => void load()} />
       <Sheet visible={choosing} title="Add to your story" onClose={() => setChoosing(false)}>
-        <View style={{ paddingVertical: 6 }}>
+        {/* Three colourful tiles side by side, each a gradient with its icon in a white circle. */}
+        <View style={{ flexDirection: "row", gap: 10, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 18 }}>
           {(
             [
-              ["camera", "camera-outline", "Take a photo"],
-              ["gallery", "images-outline", "Choose from gallery"],
-              ["text", "text", "Create with text"],
+              ["camera", "camera", "Take a photo", "Camera", "Snap one now", ["#B0245F", "#FF7A3D"]],
+              ["gallery", "images", "Choose from gallery", "Gallery", "Pick a photo", ["#7B2FF7", "#F107A3"]],
+              ["text", "text", "Create with text", "Text", "Words on colour", ["#0F9B8E", "#3DDC84"]],
             ] as const
-          ).map(([from, icon, label]) => (
+          ).map(([from, icon, label, title, hint, colors]) => (
             <Pressable
               key={from}
               accessibilityRole="button"
               accessibilityLabel={label}
               onPress={() => void pick(from)}
-              style={{ flexDirection: "row", alignItems: "center", gap: 14, paddingHorizontal: 18, minHeight: 56 }}
+              style={{ flex: 1, borderRadius: 18, overflow: "hidden" }}
             >
-              <Ionicons name={icon} size={24} color={palette.ink} />
-              <Text style={{ fontFamily: fonts.bodySemi, fontSize: 15, color: palette.ink }}>{label}</Text>
+              <LinearGradient colors={colors} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+              <View style={{ alignItems: "center", paddingVertical: 18, paddingHorizontal: 6, gap: 10 }}>
+                <View style={{ width: 52, height: 52, borderRadius: 26, backgroundColor: "#FFFFFF", alignItems: "center", justifyContent: "center" }}>
+                  <Ionicons name={icon} size={26} color={colors[0]} />
+                </View>
+                <View style={{ alignItems: "center" }}>
+                  <Text style={{ fontFamily: fonts.bodyBold, fontSize: 15, lineHeight: 20, color: "#FFFFFF" }}>{title}</Text>
+                  <Text numberOfLines={1} style={{ fontFamily: fonts.body, fontSize: 11.5, lineHeight: 16, color: "rgba(255,255,255,0.88)" }}>
+                    {hint}
+                  </Text>
+                </View>
+              </View>
             </Pressable>
           ))}
         </View>

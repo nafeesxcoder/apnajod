@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Alert, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Alert, Image, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 
 import { chatApi } from "../../api/chatApi";
@@ -108,21 +108,6 @@ function Empty({ text }: { text: string }) {
   return <Text style={{ fontFamily: fonts.body, fontSize: 13, color: palette.slate, paddingHorizontal: 16, paddingVertical: 8 }}>{text}</Text>;
 }
 
-/** A person, like a row in Instagram's viewers list: picture, name, time, and a red heart if they liked. */
-function PersonRow({ user, sub, liked = false }: { user: Person; sub: string; liked?: boolean }) {
-  return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 8 }}>
-      <Avatar person={user} size={44} />
-      <View style={{ flex: 1, minWidth: 0 }}>
-        <Text numberOfLines={1} style={{ fontFamily: fonts.bodySemi, fontSize: 14, color: palette.ink }}>
-          {user.username}
-        </Text>
-        <Text style={{ fontFamily: fonts.body, fontSize: 13, color: palette.slate, marginTop: 1 }}>{sub}</Text>
-      </View>
-      {liked && <Ionicons name="heart" size={20} color="#FF3B5C" />}
-    </View>
-  );
-}
 
 /**
  * A viewer, like Instagram's "Who viewed your story" row: picture (a red heart
@@ -146,45 +131,57 @@ function ViewerRow({
 }) {
   const second = user.name && user.name !== user.username ? user.name : timeAgo(at);
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 8 }}>
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 7 }}>
       <View>
-        <Avatar person={user} size={52} />
+        <Avatar person={user} size={46} />
         {liked && (
-          <View style={{ position: "absolute", right: -2, bottom: -2, width: 20, height: 20, borderRadius: 10, backgroundColor: "#FFFFFF", alignItems: "center", justifyContent: "center" }}>
+          <View style={{ position: "absolute", right: -3, bottom: -3, width: 20, height: 20, borderRadius: 10, backgroundColor: "#FFFFFF", alignItems: "center", justifyContent: "center" }}>
             <Ionicons name="heart" size={14} color="#FF3B5C" />
           </View>
         )}
       </View>
       <View style={{ flex: 1, minWidth: 0 }}>
-        <Text numberOfLines={1} style={{ fontFamily: fonts.bodyBold, fontSize: 15, color: palette.ink }}>
+        <Text numberOfLines={1} style={{ fontFamily: fonts.bodyBold, fontSize: 14.5, lineHeight: 19, color: palette.ink }}>
           {user.username}
         </Text>
-        <Text numberOfLines={1} style={{ fontFamily: fonts.body, fontSize: 14, color: palette.slate, marginTop: 1 }}>
+        <Text numberOfLines={1} style={{ fontFamily: fonts.body, fontSize: 13.5, lineHeight: 18, color: palette.slate }}>
           {hidden ? "Story hidden from them" : second}
         </Text>
       </View>
-      <Pressable accessibilityRole="button" accessibilityLabel={`Options for ${user.username}`} hitSlop={8} onPress={onMenu} style={{ padding: 6 }}>
-        <Ionicons name="ellipsis-vertical" size={20} color={palette.ink} />
+      <Pressable accessibilityRole="button" accessibilityLabel={`Options for ${user.username}`} hitSlop={8} onPress={onMenu} style={{ padding: 8 }}>
+        <Ionicons name="ellipsis-vertical" size={18} color={palette.ink} />
       </Pressable>
-      <Pressable accessibilityRole="button" accessibilityLabel={`Send a message to ${user.username}`} hitSlop={8} onPress={onSend} style={{ padding: 6 }}>
-        <Ionicons name="paper-plane-outline" size={22} color={palette.ink} />
+      <Pressable accessibilityRole="button" accessibilityLabel={`Send a message to ${user.username}`} hitSlop={8} onPress={onSend} style={{ padding: 8 }}>
+        <Ionicons name="paper-plane-outline" size={21} color={palette.ink} />
       </Pressable>
     </View>
   );
 }
 
-/** Instagram's bar at the top of the activity: views (the list below), and likes. */
-function ActivityTabs({ views, likes }: { views: number; likes: number }) {
+/** Instagram's bar at the top of the activity: views and likes, each a tab for its list. */
+function ActivityTabs({ views, likes, tab, onTab }: { views: number; likes: number; tab: "views" | "likes"; onTab: (tab: "views" | "likes") => void }) {
+  const tabs = [
+    { key: "views" as const, icon: "people-outline" as const, count: views, label: `${views} ${views === 1 ? "view" : "views"}` },
+    { key: "likes" as const, icon: "heart-outline" as const, count: likes, label: `${likes} ${likes === 1 ? "like" : "likes"}` },
+  ];
   return (
-    <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 22, paddingHorizontal: 16, borderBottomWidth: 1, borderBottomColor: palette.rule }}>
-      <View accessible accessibilityLabel={`${views} ${views === 1 ? "view" : "views"}`} style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 12, borderBottomWidth: 2, borderBottomColor: palette.crimson }}>
-        <Ionicons name="people-outline" size={22} color={palette.crimson} />
-        <Text style={{ fontFamily: fonts.bodyBold, fontSize: 16, color: palette.crimson }}>{views}</Text>
-      </View>
-      <View accessible accessibilityLabel={`${likes} ${likes === 1 ? "like" : "likes"}`} style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 12 }}>
-        <Ionicons name="heart-outline" size={22} color={palette.slate} />
-        <Text style={{ fontFamily: fonts.bodyBold, fontSize: 16, color: palette.slate }}>{likes}</Text>
-      </View>
+    <View style={{ flexDirection: "row", paddingHorizontal: 8, borderBottomWidth: 1, borderBottomColor: palette.rule }}>
+      {tabs.map((t) => {
+        const on = tab === t.key;
+        return (
+          <Pressable
+            key={t.key}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: on }}
+            accessibilityLabel={t.label}
+            onPress={() => onTab(t.key)}
+            style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 12, height: 46, borderBottomWidth: 2, borderBottomColor: on ? palette.ink : "transparent", marginBottom: -1 }}
+          >
+            <Ionicons name={t.icon} size={22} color={on ? palette.ink : palette.slate} />
+            <Text style={{ fontFamily: fonts.bodyBold, fontSize: 15, lineHeight: 20, color: on ? palette.ink : palette.slate }}>{t.count}</Text>
+          </Pressable>
+        );
+      })}
     </View>
   );
 }
@@ -196,8 +193,11 @@ export function ResponsesSheet({
   accessToken,
   onClose,
   onOpenProfile,
+  mediaUrl,
 }: {
   storyId: string | null;
+  /** The story's picture, shown small at the top. */
+  mediaUrl?: string;
   stickers: StorySticker[];
   accessToken: string;
   onClose: () => void;
@@ -212,8 +212,10 @@ export function ResponsesSheet({
   const [sendTo, setSendTo] = useState<Person | null>(null);
   const [message, setMessage] = useState("");
   const [sending, setSending] = useState<"idle" | "sending" | "sent" | "error">("idle");
+  const [tab, setTab] = useState<"views" | "likes">("views");
   useEffect(() => {
     if (!storyId) return;
+    setTab("views");
     setData(null);
     setError("");
     storyApi
@@ -295,36 +297,43 @@ export function ResponsesSheet({
         )
       ) : (
         <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 24 }}>
-          <ActivityTabs views={data.views.length} likes={data.likes.length} />
-          <Text accessibilityRole="header" style={{ fontFamily: fonts.bodyBold, fontSize: 17, color: palette.ink, paddingHorizontal: 16, paddingTop: 18, paddingBottom: 6 }}>
-            Who viewed your story
+          {/* The story itself, small, like Instagram's row of thumbnails. */}
+          {!!mediaUrl && (
+            <View style={{ alignItems: "center", paddingTop: 14, paddingBottom: 12 }}>
+              <Image
+                source={{ uri: mediaUrl }}
+                accessibilityLabel="Your story"
+                resizeMode="cover"
+                style={{ width: 84, height: 150, borderRadius: 10, backgroundColor: palette.paperSand }}
+              />
+            </View>
+          )}
+          <ActivityTabs views={data.views.length} likes={data.likes.length} tab={tab} onTab={setTab} />
+          <Text accessibilityRole="header" style={{ fontFamily: fonts.bodyBold, fontSize: 16, lineHeight: 21, color: palette.ink, paddingHorizontal: 16, paddingTop: 16, paddingBottom: 6 }}>
+            {tab === "views" ? "Who viewed your story" : "Who liked your story"}
           </Text>
-          {data.views.length === 0 ? (
-            <Empty text="Nobody has seen it yet." />
-          ) : (
-            orderViewers(data.views).map((v) => (
+          {(() => {
+            const rows =
+              tab === "views"
+                ? orderViewers(data.views).map((v) => ({ user: v.user, at: v.at, liked: v.liked }))
+                : newestFirst(data.likes).map((l) => ({ user: l.user, at: l.at, liked: true }));
+            if (rows.length === 0) return <Empty text={tab === "views" ? "Nobody has seen it yet." : "No likes yet."} />;
+            return rows.map((r) => (
               <ViewerRow
-                key={`view-${v.user.userId}`}
-                user={v.user}
-                at={v.at}
-                liked={v.liked}
-                hidden={hidden.has(v.user.userId)}
-                onMenu={() => setMenuFor(v.user)}
+                key={`${tab}-${r.user.userId}`}
+                user={r.user}
+                at={r.at}
+                liked={r.liked}
+                hidden={hidden.has(r.user.userId)}
+                onMenu={() => setMenuFor(r.user)}
                 onSend={() => {
                   setMessage("");
                   setSending("idle");
-                  setSendTo(v.user);
+                  setSendTo(r.user);
                 }}
               />
-            ))
-          )}
-
-          <SectionHeader title="Likes" count={data.likes.length} />
-          {data.likes.length === 0 ? (
-            <Empty text="No likes yet." />
-          ) : (
-            newestFirst(data.likes).map((l) => <PersonRow key={`like-${l.user.userId}`} user={l.user} sub={timeAgo(l.at)} liked />)
-          )}
+            ));
+          })()}
 
           {polls.map((poll) => {
             const votes = data.votes.filter((v) => v.stickerId === poll.id);

@@ -39,7 +39,7 @@ describe("stories", () => {
     expect(api).toContain("/stories/${storyId}/view");
     expect(viewer).toContain("if (person && !person.mine && !viewSent.has(story.id)) {");
     // Instagram's layout: the views count on top, then "Who viewed your story".
-    expect(read("StoryResponses.tsx")).toContain("<ActivityTabs views={data.views.length} likes={data.likes.length} />");
+    expect(read("StoryResponses.tsx")).toContain("<ActivityTabs views={data.views.length} likes={data.likes.length} tab={tab} onTab={setTab} />");
     expect(read("StoryResponses.tsx")).toContain("Who viewed your story");
   });
 

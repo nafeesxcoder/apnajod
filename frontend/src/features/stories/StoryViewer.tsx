@@ -459,6 +459,7 @@ export function StoryViewer({
       )}
       <ResponsesSheet
         storyId={responsesFor}
+        mediaUrl={story?.mediaUrl}
         stickers={stickersNow}
         accessToken={accessToken}
         onClose={() => setResponsesFor(null)}

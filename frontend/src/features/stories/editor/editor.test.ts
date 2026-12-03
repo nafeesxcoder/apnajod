@@ -135,7 +135,7 @@ describe("story editor", () => {
     const editor = read("StoryEditor.tsx");
     const tray = read("../StoriesTray.tsx");
     const themes = read("themes.ts");
-    expect(tray).toContain('["text", "text", "Create with text"]');
+    expect(tray).toContain('["text", "text", "Create with text", "Text", "Words on colour"');
     expect(tray).toContain("setPicked({ ...TEXT_STORY });");
     expect(themes).toContain('export const TEXT_STORY = { uri: "", width: 1080, height: 1920, text: true } as const;');
     expect(editor).toContain("if (textStory) return changeTheme(direction);");
