@@ -1,10 +1,13 @@
 const fs = require("fs");
 const path = require("path");
-const { withAndroidManifest, withDangerousMod } = require("@expo/config-plugins");
+const { withAndroidManifest, withAppBuildGradle, withDangerousMod } = require("@expo/config-plugins");
 
 const SOURCE = path.join(__dirname, "callScreen");
 const FILES = ["CallMessagingService.kt", "IncomingCallActivity.kt"];
 const EXPO_SERVICE = "expo.modules.notifications.service.ExpoFirebaseMessagingService";
+// Expo's messaging service extends Firebase's, and expo-notifications keeps Firebase
+// as a private dependency, so the app has to compile against it directly.
+const FIREBASE_MESSAGING = "com.google.firebase:firebase-messaging:25.0.1";
 
 /**
  * A full-screen call screen for Android. A call comes as data only: our messaging
@@ -42,6 +45,17 @@ module.exports = function withCallScreen(config) {
         "android:theme": "@android:style/Theme.DeviceDefault.NoActionBar",
       },
     });
+    return cfg;
+  });
+
+  config = withAppBuildGradle(config, (cfg) => {
+    if (cfg.modResults.language !== "groovy") return cfg;
+    const source = cfg.modResults.contents;
+    if (source.includes(FIREBASE_MESSAGING)) return cfg;
+    cfg.modResults.contents = source.replace(
+      /\ndependencies\s*\{/,
+      `\ndependencies {\n    implementation '${FIREBASE_MESSAGING}'`,
+    );
     return cfg;
   });
 
