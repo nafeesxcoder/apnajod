@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Linking, Platform, Pressable, Text, View } from "react-native";
+import { AppState, Linking, Platform, Pressable, Text, View } from "react-native";
 import Constants from "expo-constants";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
@@ -18,7 +18,7 @@ function installedCode(): number {
 
 /**
  * The "update available" popup, like other apps have. Checked each time the app
- * opens: an optional update can be put off with "Later" (until a newer one comes),
+ * opens or comes back to the front: an optional update can be put off with "Later" (until a newer one comes),
  * a required one cannot.
  */
 export function AppUpdatePrompt() {
@@ -27,7 +27,7 @@ export function AppUpdatePrompt() {
   useEffect(() => {
     if (Platform.OS !== "android") return;
     let live = true;
-    void (async () => {
+    const check = async () => {
       const found = await appUpdateApi.check(installedCode());
       if (!live || !found || found.update === "none") return;
       if (found.update === "optional") {
@@ -35,9 +35,15 @@ export function AppUpdatePrompt() {
         if (dismissed === String(found.latest)) return;
       }
       if (live) setUpdate(found);
-    })();
+    };
+    void check();
+    // Also when the app comes back from the background, so a release reaches people who never close it.
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active") void check();
+    });
     return () => {
       live = false;
+      sub.remove();
     };
   }, []);
 

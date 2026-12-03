@@ -1,9 +1,10 @@
 const fs = require("fs");
 const path = require("path");
-const { withAndroidManifest, withAppBuildGradle, withDangerousMod } = require("@expo/config-plugins");
+const { withAndroidManifest, withAppBuildGradle, withDangerousMod, withMainActivity } = require("@expo/config-plugins");
 
 const SOURCE = path.join(__dirname, "callScreen");
-const FILES = ["CallMessagingService.kt", "IncomingCallActivity.kt"];
+const NL = String.fromCharCode(10);
+const FILES = ["CallMessagingService.kt", "IncomingCallActivity.kt", "FullScreenCallPrompt.kt"];
 const EXPO_SERVICE = "expo.modules.notifications.service.ExpoFirebaseMessagingService";
 // Expo's messaging service extends Firebase's, and expo-notifications keeps Firebase
 // as a private dependency, so the app has to compile against it directly.
@@ -56,6 +57,15 @@ module.exports = function withCallScreen(config) {
       /\ndependencies\s*\{/,
       `\ndependencies {\n    implementation '${FIREBASE_MESSAGING}'`,
     );
+    return cfg;
+  });
+
+  // Android 14+: ask once (twice at most) for full-screen calls, which Play does not pre-grant us.
+  config = withMainActivity(config, (cfg) => {
+    if (cfg.modResults.language !== "kt") return cfg;
+    const source = cfg.modResults.contents;
+    if (source.includes("FullScreenCallPrompt.maybeAsk(this)")) return cfg;
+    cfg.modResults.contents = source.replace("super.onCreate(null)", "super.onCreate(null)" + NL + "    FullScreenCallPrompt.maybeAsk(this)");
     return cfg;
   });
 

@@ -4,11 +4,12 @@ const { updateFor, LATEST_VERSION_CODE, MIN_VERSION_CODE } = require("../src/ser
 
 test("the newest version is told there is no update", () => {
   assert.equal(updateFor(LATEST_VERSION_CODE).update, "none");
+  assert.equal(updateFor(10, 10).update, "none");
 });
 
 test("an older version is offered the update, but can still use the app", () => {
-  assert.equal(updateFor(LATEST_VERSION_CODE - 1).update, "optional");
-  assert.equal(updateFor(3).update, "optional");
+  assert.equal(updateFor(9, 10).update, "optional");
+  assert.equal(updateFor(3, 10).update, "optional");
 });
 
 test("a version below the minimum must update", () => {
@@ -22,7 +23,24 @@ test("a request without a usable version code (web, or none sent) gets no popup"
 });
 
 test("the popup always has the store link and the latest version code", () => {
-  const info = updateFor(3);
-  assert.equal(info.latest, LATEST_VERSION_CODE);
+  const info = updateFor(3, 10);
+  assert.equal(info.latest, 10);
   assert.match(info.storeUrl, /play\.google\.com\/store\/apps\/details\?id=com\.apnajoda\.app/);
+});
+
+test("the latest version comes from the app's own app.json, so a release needs no number edited by hand", () => {
+  const { latestVersionCode } = require("../src/services/appUpdate");
+  const appJson = (code) => () => JSON.stringify({ expo: { android: { versionCode: code } } });
+  assert.equal(latestVersionCode({}, appJson(11)), 11);
+  // The environment wins, to hold a release back or push it.
+  assert.equal(latestVersionCode({ APP_LATEST_VERSION_CODE: "9" }, appJson(11)), 9);
+  // No app.json (or a broken one): the fallback.
+  assert.equal(latestVersionCode({}, () => { throw new Error("missing"); }), 7);
+  assert.equal(latestVersionCode({}, () => "{not json"), 7);
+});
+
+test("a phone on an older build than app.json says is offered the update", () => {
+  assert.equal(updateFor(10, 11).update, "optional");
+  assert.equal(updateFor(11, 11).update, "none");
+  assert.equal(updateFor(12, 11).update, "none");
 });

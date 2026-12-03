@@ -23,3 +23,12 @@ describe("the update popup", () => {
     expect(read("../../api/appUpdateApi.ts")).toContain("/app-update?code=");
   });
 });
+
+describe("the update popup checks again when the app comes back", () => {
+  it("re-checks on return to the front, not only on a cold start", () => {
+    const prompt = readFileSync(join(__dirname, "AppUpdatePrompt.tsx"), "utf8");
+    expect(prompt).toContain('AppState.addEventListener("change", (state) => {');
+    expect(prompt).toContain('if (state === "active") void check();');
+    expect(prompt).toContain("sub.remove();");
+  });
+});
