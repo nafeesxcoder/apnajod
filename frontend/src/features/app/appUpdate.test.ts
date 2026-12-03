@@ -32,3 +32,18 @@ describe("the update popup checks again when the app comes back", () => {
     expect(prompt).toContain("sub.remove();");
   });
 });
+
+describe("Google Play's in-app updates", () => {
+  const prompt = readFileSync(join(__dirname, "AppUpdatePrompt.tsx"), "utf8");
+  it("asks Play first, so a release shows with nothing to bump, and falls back to the server", () => {
+    expect(prompt).toContain("const info = play ? await play.checkForUpdate().catch(() => null) : null;");
+    expect(prompt).toContain('return server ? { ...server, play: false, immediate: false } : null;');
+  });
+  it("opens Play's own update screen inside the app, else the Play Store page", () => {
+    expect(prompt).toContain("await play.startUpdate(update.immediate)");
+    expect(prompt).toContain("await Linking.openURL(update.storeUrl)");
+  });
+  it("does not crash an older build without the native part", () => {
+    expect(prompt).toContain('return require("expo-in-app-updates") as PlayUpdates;');
+  });
+});

@@ -42,6 +42,7 @@
     "expo-iap": "6.5.0",
     "expo-image": "~55.0.11",
     "expo-image-picker": "~55.0.24",
+    "expo-in-app-updates": "0.13.0",
     "expo-linear-gradient": "~55.0.18",
     "expo-linking": "^55.0.17",
     "expo-location": "~55.1.15",
