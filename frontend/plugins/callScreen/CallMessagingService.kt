@@ -1,5 +1,6 @@
 package __PACKAGE__
 
+import android.app.ActivityManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -10,20 +11,35 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import com.google.firebase.messaging.RemoteMessage
 import org.json.JSONObject
+import expo.modules.callringer.CallRingService
+import expo.modules.callringer.Ringer
 import expo.modules.notifications.service.ExpoFirebaseMessagingService
 
 /**
- * A call comes as data only. It opens the full-screen call screen, which rings the
- * ringtone the person chose. Every other message is handed to Expo as before.
+ * An incoming call push, with the app closed: rings the phone's own ringtone and
+ * shows the call (full screen when the phone allows it), like WhatsApp. Every other
+ * message is handed to Expo as before.
  */
 class CallMessagingService : ExpoFirebaseMessagingService() {
   override fun onMessageReceived(remoteMessage: RemoteMessage) {
     val call = callData(remoteMessage.data)
-    if (call != null) {
-      showCallScreen(call)
-    } else {
+    if (call == null) {
       super.onMessageReceived(remoteMessage)
+      return
     }
+    // The app is open: it shows the call and rings itself (the call came by socket too).
+    if (appInFront()) return
+    // Closed: ring the phone's ringtone and show the call, like WhatsApp.
+    if (!CallRingService.start(this, call)) {
+      showCallScreen(call)
+      Ringer.start(this)
+    }
+  }
+
+  private fun appInFront(): Boolean {
+    val state = ActivityManager.RunningAppProcessInfo()
+    ActivityManager.getMyMemoryState(state)
+    return state.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
   }
 
   /**

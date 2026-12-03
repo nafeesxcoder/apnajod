@@ -14,6 +14,7 @@ import type { ChatMessage } from "../../storage";
 import { callSession, useCallSession } from "./callSession";
 import { onShowIncomingCall } from "./incomingCallBus";
 import { ringtone } from "./ringtones/ringtone";
+import { callRinger } from "../../../modules/call-ringer";
 
 type Incoming = {
   id: string;
@@ -126,6 +127,11 @@ export function IncomingCallHost({ accessToken }: { accessToken: string }) {
 
   useEffect(() => {
     if (!incomingId || busy) return;
+    // The phone app: the phone's own ringtone and ring volume, vibrate or silent as the phone is set (like WhatsApp).
+    if (callRinger) {
+      callRinger.startRing();
+      return () => callRinger?.stopRing();
+    }
     const ring = ringtone.startRinging();
     if (Platform.OS === "web" && typeof navigator !== "undefined" && navigator.vibrate) {
       navigator.vibrate([400, 200, 400, 200, 400]);

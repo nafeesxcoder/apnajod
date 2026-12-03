@@ -32,13 +32,13 @@ describe("call ringtones", () => {
     expect(player).toContain('if (key === "custom" && custom) return { uri: custom.dataUrl };');
   });
 
-  it("is in Settings, with a play button and your own from the phone", () => {
-    // Only the row's name in Settings; the chosen tune shows inside the sheet.
+  it("is no longer chosen in the app: calls ring with the phone's own ringtone, like WhatsApp", () => {
     const settings = read("src/features/profile/screens/SettingsScreen.tsx");
-    expect(settings).toContain('label="Call ringtone"');
-    expect(settings).not.toContain("ring.name");
-    const sheet = read("src/features/chat/ringtones/RingtoneSheet.tsx");
-    expect(sheet).toContain('accessibilityLabel="Choose a ringtone from my phone"');
-    expect(sheet).toContain("asset.size > MAX_CUSTOM_BYTES");
+    expect(settings).not.toContain('label="Call ringtone"');
+    expect(settings).not.toContain("<RingtoneSheet");
+    // What is left: making calls ring with the app closed (full screen, Autostart).
+    expect(settings).toContain('label="Calls when the app is closed"');
+    expect(settings).toContain("callRinger?.openAutostartSettings()");
+    expect(settings).toContain("callRinger?.openFullScreenSettings()");
   });
 });

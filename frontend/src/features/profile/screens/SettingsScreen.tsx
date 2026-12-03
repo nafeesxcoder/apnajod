@@ -21,8 +21,8 @@ import { fonts, palette, radius, typeScale } from "../../../theme";
 import { pushApi } from "../../../api/pushApi";
 import { CloseFriendsSheet } from "../../stories/CloseFriendsSheet";
 import { openKundliEditor } from "../../kundli/kundliStore";
-import { RingtoneSheet } from "../../chat/ringtones/RingtoneSheet";
 import { Sheet } from "../../posts/PostSheets";
+import { callRinger } from "../../../../modules/call-ringer";
 import { SHARE_TEXT } from "../components/InviteCard";
 import { referralApi } from "../../../api/referralApi";
 import { profileApi } from "../../../api/profileApi";
@@ -212,7 +212,7 @@ export function SettingsScreen({
     typeof Notification !== "undefined";
   const [notifOn, setNotifOn] = useState(false);
   const [closeOpen, setCloseOpen] = useState(false);
-  const [ringOpen, setRingOpen] = useState(false);
+  const [callsOpen, setCallsOpen] = useState(false);
   const [privacyOpen, setPrivacyOpen] = useState(false);
   const [messagesOpen, setMessagesOpen] = useState(false);
   const [mutedOpen, setMutedOpen] = useState(false);
@@ -530,7 +530,8 @@ export function SettingsScreen({
               {/* Optional, for people who follow kundli: here and in Match
                   Filters, never on the profile everyone sees. */}
               <SettingsRow icon="planet-outline" label="Kundli & Gun Milan" onPress={openKundliEditor} />
-              <SettingsRow icon="musical-note-outline" label="Call ringtone" onPress={() => setRingOpen(true)} />
+              {/* Calls ring with the phone's own ringtone; this makes them ring with the app closed too. */}
+              {!!callRinger && <SettingsRow icon="call-outline" label="Calls when the app is closed" onPress={() => setCallsOpen(true)} />}
               <SettingsRow
                 icon="options-outline"
                 label="Match Filters & Preferences"
@@ -726,7 +727,28 @@ export function SettingsScreen({
             </SettingsCard>
           </View>
         </ScrollView>
-        <RingtoneSheet visible={ringOpen} onClose={() => setRingOpen(false)} />
+        <Sheet visible={callsOpen} title="Calls when the app is closed" onClose={() => setCallsOpen(false)}>
+          <View style={{ padding: 16, gap: 12 }}>
+            <Text style={{ fontFamily: fonts.body, fontSize: 14, lineHeight: 20, color: palette.slate }}>
+              Calls ring with your phone's own ringtone and volume. So they also ring when Apnajoda is closed, turn these on:
+            </Text>
+            {[
+              { label: "Allow full-screen calls", hint: "The call opens on the whole screen, even when the phone is locked.", run: () => callRinger?.openFullScreenSettings() },
+              { label: "Turn on Autostart", hint: "Xiaomi, Redmi, Poco, Oppo, Vivo and Realme phones need this for calls when the app is closed.", run: () => callRinger?.openAutostartSettings() },
+            ].map((step) => (
+              <Pressable
+                key={step.label}
+                accessibilityRole="button"
+                accessibilityLabel={step.label}
+                onPress={step.run}
+                style={{ borderRadius: 16, borderWidth: 1, borderColor: palette.rule, padding: 14, gap: 4 }}
+              >
+                <Text style={{ fontFamily: fonts.bodyBold, fontSize: 15, color: palette.crimson }}>{step.label}</Text>
+                <Text style={{ fontFamily: fonts.body, fontSize: 13, lineHeight: 18, color: palette.slate }}>{step.hint}</Text>
+              </Pressable>
+            ))}
+          </View>
+        </Sheet>
         <Sheet visible={messagesOpen} title="Who can message you" onClose={() => setMessagesOpen(false)}>
           <View style={{ padding: 16, gap: 10 }}>
             {(

@@ -1,0 +1,88 @@
+package expo.modules.callringer
+
+import android.app.NotificationManager
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import expo.modules.kotlin.exception.Exceptions
+import expo.modules.kotlin.modules.Module
+import expo.modules.kotlin.modules.ModuleDefinition
+
+/**
+ * Calls ring like WhatsApp: the phone's own ringtone and ring volume. The app uses
+ * this while it is open; with the app closed the call push starts CallRingService.
+ * Also opens the phone's settings that let a call ring with the app closed.
+ */
+class CallRingerModule : Module() {
+  private val context: Context
+    get() = appContext.reactContext ?: throw Exceptions.ReactContextLost()
+
+  override fun definition() = ModuleDefinition {
+    Name("CallRinger")
+
+    /** Rings the phone's ringtone (or vibrates, as the phone is set) for up to a minute. */
+    Function("startRing") {
+      Ringer.start(context)
+    }
+
+    /** Stops ringing, and any call notification and ringing service from a push. */
+    Function("stopRing") {
+      CallRingService.stop(context)
+    }
+
+    /** Android 14+: whether a call may open on the full screen (always true before 14). */
+    Function("canUseFullScreen") {
+      if (Build.VERSION.SDK_INT < 34) return@Function true
+      (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).canUseFullScreenIntent()
+    }
+
+    /** Opens the switch for full-screen calls (Android 14+), else the app's notification settings. */
+    Function("openFullScreenSettings") {
+      val pkg = context.packageName
+      val tries = mutableListOf<Intent>()
+      if (Build.VERSION.SDK_INT >= 34) tries += Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:$pkg"))
+      if (Build.VERSION.SDK_INT >= 26) tries += Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, pkg)
+      tries += Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg"))
+      open(tries)
+    }
+
+    /** The phone maker, so the app knows when to point at Autostart (Xiaomi, Oppo, Vivo...). */
+    Function("manufacturer") {
+      Build.MANUFACTURER.lowercase()
+    }
+
+    /**
+     * Opens the phone maker's Autostart screen, which these phones need on for a
+     * call to ring when the app is closed; else the app's own settings page.
+     */
+    Function("openAutostartSettings") {
+      val pkg = context.packageName
+      val tries = listOf(
+        Intent().setComponent(ComponentName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity")),
+        Intent().setComponent(ComponentName("com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity")),
+        Intent().setComponent(ComponentName("com.oplus.safecenter", "com.oplus.safecenter.permission.startup.StartupAppListActivity")),
+        Intent().setComponent(ComponentName("com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity")),
+        Intent().setComponent(ComponentName("com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.BgStartUpManager")),
+        Intent().setComponent(ComponentName("com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity")),
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg")),
+      )
+      open(tries)
+    }
+  }
+
+  /** Opens the first screen this phone has; true when one opened. */
+  private fun open(intents: List<Intent>): Boolean {
+    for (intent in intents) {
+      try {
+        context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        return true
+      } catch (e: Exception) {
+        // Not on this phone: try the next.
+      }
+    }
+    return false
+  }
+}

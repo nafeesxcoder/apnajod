@@ -1,0 +1,12 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <uses-permission android:name="android.permission.VIBRATE" />
+  <application>
+    <!-- Rings an incoming call (and shows its notification) even with the app closed.
+         shortService: up to 3 minutes, started from the call's high-priority push. -->
+    <service
+      android:name="expo.modules.callringer.CallRingService"
+      android:exported="false"
+      android:foregroundServiceType="shortService" />
+  </application>
+</manifest>

@@ -5,8 +5,6 @@ import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
-import android.media.AudioAttributes
-import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -15,14 +13,14 @@ import android.view.WindowManager
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import expo.modules.callringer.CallRingService
 
 /**
- * The full-screen call screen: who is calling, Accept and Decline. The chosen
- * ringtone loops until the call is answered or turned down. Either choice opens
- * the app, which shows the call or turns it down.
+ * The full-screen call screen: who is calling, Accept and Decline. The phone's
+ * own ringtone (played by CallRingService) rings until the call is answered or
+ * turned down. Either choice opens the app, which shows the call or turns it down.
  */
 class IncomingCallActivity : Activity() {
-  private var player: MediaPlayer? = null
   private var callId = ""
   private var callerId = ""
   private var callerName = "Someone"
@@ -41,8 +39,13 @@ class IncomingCallActivity : Activity() {
     callerId = intent.getStringExtra(EXTRA_CALLER_ID) ?: ""
     callerName = intent.getStringExtra(EXTRA_CALLER_NAME) ?: "Someone"
     mode = intent.getStringExtra(EXTRA_MODE) ?: "audio"
+    // Accept or Decline pressed on the notification: no screen, straight to the app.
+    val chosen = intent.getStringExtra(CallRingService.EXTRA_ACTION)
+    if (chosen == "accept" || chosen == "decline") {
+      finishCall(chosen)
+      return
+    }
     setContentView(buildView())
-    startRingtone(intent.getStringExtra(EXTRA_RINGTONE) ?: "soft_bell")
   }
 
   private fun buildView(): LinearLayout {
@@ -91,38 +94,9 @@ class IncomingCallActivity : Activity() {
     return root
   }
 
-  private fun startRingtone(key: String) {
-    var resId = resources.getIdentifier(key, "raw", packageName)
-    if (resId == 0) resId = resources.getIdentifier("soft_bell", "raw", packageName)
-    if (resId == 0) return
-    try {
-      val mp = MediaPlayer.create(this, resId) ?: return
-      mp.setAudioAttributes(
-        AudioAttributes.Builder()
-          .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
-          .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-          .build(),
-      )
-      mp.isLooping = true
-      mp.start()
-      player = mp
-    } catch (e: Exception) {
-      player = null
-    }
-  }
-
-  private fun stopRingtone() {
-    try {
-      player?.stop()
-    } catch (e: Exception) {
-      // Already stopped.
-    }
-    player?.release()
-    player = null
-  }
-
   private fun finishCall(action: String) {
-    stopRingtone()
+    // Stops the phone's ringtone, the ringing service and the call notification.
+    CallRingService.stop(this)
     (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(CallMessagingService.NOTIFICATION_ID)
     val launch = packageManager.getLaunchIntentForPackage(packageName)
     if (launch != null) {
@@ -141,11 +115,6 @@ class IncomingCallActivity : Activity() {
       startActivity(launch)
     }
     finish()
-  }
-
-  override fun onDestroy() {
-    stopRingtone()
-    super.onDestroy()
   }
 
   companion object {
