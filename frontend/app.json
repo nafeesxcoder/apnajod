@@ -59,6 +59,7 @@
     },
     "plugins": [
       "./plugins/withCallScreen.js",
+    "./plugins/withReleaseBuild.js",
       [
         "expo-image-picker",
         {
