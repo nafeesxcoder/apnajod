@@ -29,7 +29,9 @@ export type ChatMessage = {
   id: string;
   senderId?: string;
   mine?: boolean;
-  type: 'text' | 'image' | 'gif' | 'rose' | 'date' | 'snap' | 'sticker' | 'voice' | 'location' | 'document' | 'game' | 'poll' | 'contact' | 'festival' | 'ludo' | 'call';
+  type: 'text' | 'image' | 'gif' | 'rose' | 'date' | 'snap' | 'sticker' | 'voice' | 'location' | 'document' | 'game' | 'poll' | 'contact' | 'festival' | 'ludo' | 'call' | 'story_mention' | 'story_mention_added';
+  /** A story someone mentioned you in (with "Add to your story"), or the copy one of you added. */
+  storyMention?: { storyId: string; mediaUrl: string; ownerUsername: string };
   /** A call that was missed or declined: a line in the chat (like the call log). */
   call?: { outcome: 'missed' | 'declined'; mode: 'audio' | 'video' };
   /** A poll: the question, 2-4 options, the counts and your own vote (from the server). */

@@ -37,6 +37,7 @@ import { Image as ExpoImage } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { useBackToClose } from "../../app/navigation/useBackToClose";
 import { ChatBackdrop } from "./ChatBackdrop";
+import { StoryMentionCard } from "./StoryMentionCard";
 import { MediaViewer } from "./MediaViewer";
 import { openSaved, readSaved, saveFile, type SavedFile } from "./chatDownloads";
 import { mimeTypeFor, type ConversationSummary } from "../../api/chatApi";
@@ -4028,6 +4029,14 @@ function ChatBubble({
       paddingVertical: 8,
     },
   ];
+  // A story someone mentioned you in: the story itself, with "Add to your story".
+  if ((message.type === "story_mention" || message.type === "story_mention_added") && message.storyMention) {
+    return (
+      <View style={{ alignItems: message.mine ? "flex-end" : "flex-start", marginVertical: 6, paddingHorizontal: 10 }}>
+        <StoryMentionCard message={message} accessToken={accessToken} mine={!!message.mine} />
+      </View>
+    );
+  }
   // A missed or declined call is a line in the middle of the chat, like WhatsApp's call log.
   if (message.type === "call" && message.call) {
     const video = message.call.mode === "video";

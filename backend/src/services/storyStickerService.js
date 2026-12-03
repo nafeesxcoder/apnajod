@@ -118,8 +118,29 @@ async function usernameOf(userId) {
   return row?.username ? `@${row.username}` : 'Someone';
 }
 
-/** Saves a new story's mentions and tells each person. */
-async function saveMentions(storyId, posterId, stickers) {
+/** The chat message a mentioned person gets: the story itself, with "Add to your story". */
+function mentionMessage({ type = 'story_mention', storyId, mediaUrl, who, text }) {
+  return {
+    id: crypto.randomUUID(),
+    type,
+    text: text || `${who} mentioned you in their story`,
+    storyMention: { storyId, mediaUrl: mediaUrl || '', ownerUsername: who },
+    createdAt: Date.now(),
+    status: 'sent',
+  };
+}
+
+/** Only matches can chat, so for anyone else the notification alone tells them. */
+async function sendMentionMessage(fromId, toId, message) {
+  try {
+    await require('./chatService').sendMessage(toId, fromId, message);
+  } catch {
+    // Not matched (or chat unavailable): the notification still tells them.
+  }
+}
+
+/** Saves a story's mentions, tells each person, and sends each one a chat message with the story. */
+async function saveMentions(storyId, posterId, stickers, mediaUrl) {
   const ids = [...new Set(stickers.filter((s) => s.kind === 'mention').map((s) => s.userId))];
   if (!ids.length) return;
   for (const id of ids) {
@@ -127,7 +148,10 @@ async function saveMentions(storyId, posterId, stickers) {
   }
   const who = await usernameOf(posterId);
   // Tapping it opens their stories.
-  for (const id of ids) push(id, { title: 'Apnajoda', body: `${who} mentioned you in their story`, storyUserId: posterId });
+  for (const id of ids) {
+    push(id, { title: 'Apnajoda', body: `${who} mentioned you in their story`, storyUserId: posterId });
+    await sendMentionMessage(posterId, id, mentionMessage({ storyId, mediaUrl, who }));
+  }
 }
 
 /**
@@ -242,7 +266,7 @@ function appendMention(stickers, sticker) {
  */
 async function addMention(ownerId, storyId, targetId) {
   const [story] = await query(
-    'SELECT id, user_id, stickers, audience FROM stories WHERE id = ? AND user_id = ? AND expires_at > NOW(6)',
+    'SELECT id, user_id, stickers, audience, media_url FROM stories WHERE id = ? AND user_id = ? AND expires_at > NOW(6)',
     [String(storyId || ''), ownerId],
   );
   if (!story) throw fail(404, 'That story is not yours, or it has already gone.');
@@ -261,9 +285,41 @@ async function addMention(ownerId, storyId, targetId) {
   const { stickers, added } = appendMention(parse(story.stickers), placed);
   if (added) {
     await query('UPDATE stories SET stickers = ? WHERE id = ?', [JSON.stringify(stickers), story.id]);
-    await saveMentions(story.id, ownerId, [placed]);
+    await saveMentions(story.id, ownerId, [placed], story.media_url);
   }
   return { ok: true, added, sticker: added ? placed : null };
+}
+
+/**
+ * The mentioned person adds the story to their own story (Instagram's "Add to your
+ * story"): a copy of the photo for 24 hours, and the one who mentioned them is told.
+ */
+async function addMentionedStory(userId, storyId) {
+  const [row] = await query(
+    `SELECT s.id, s.user_id, s.media_url FROM stories s
+       JOIN story_mentions sm ON sm.story_id = s.id AND sm.user_id = ?
+      WHERE s.id = ? AND s.expires_at > NOW(6) LIMIT 1`,
+    [userId, String(storyId || '')],
+  );
+  if (!row) throw fail(404, 'That story is not available any more.');
+  if (row.user_id === userId) throw fail(400, 'That is your own story.');
+  // Added once: a second tap gives back the copy already on the story.
+  const [mine] = await query(
+    'SELECT id FROM stories WHERE user_id = ? AND media_url = ? AND expires_at > NOW(6) LIMIT 1',
+    [userId, row.media_url],
+  );
+  if (mine) return { ok: true, added: false, storyId: mine.id };
+  const id = crypto.randomUUID();
+  await query(
+    `INSERT INTO stories (id, user_id, media_url, expires_at, audience)
+     VALUES (?, ?, ?, NOW(6) + INTERVAL 24 HOUR, 'all')`,
+    [id, userId, row.media_url],
+  );
+  const who = await usernameOf(userId);
+  const text = `${who} added your mention to their story`;
+  push(row.user_id, { title: 'Apnajoda', body: text, storyUserId: userId });
+  await sendMentionMessage(userId, row.user_id, mentionMessage({ type: 'story_mention_added', storyId: row.id, mediaUrl: row.media_url, who, text }));
+  return { ok: true, added: true, storyId: id };
 }
 
 const MEMBER = `u.id AS user_id, u.username,
@@ -441,6 +497,8 @@ module.exports = {
   answer,
   addMention,
   appendMention,
+  addMentionedStory,
+  mentionMessage,
   responses,
   withResults,
   parseStickers: parse,

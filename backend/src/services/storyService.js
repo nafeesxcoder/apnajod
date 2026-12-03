@@ -85,7 +85,7 @@ async function create(userId, file, publicBase, music = {}, rawStickers = null, 
      VALUES (?, ?, ?, NOW(6) + INTERVAL ${STORY_HOURS} HOUR, ?, ?, ?, ?, ?)`,
     [id, userId, mediaUrl, clip?.trackId ?? null, clip?.start ?? null, clip?.length ?? null, stickers.length ? JSON.stringify(stickers) : null, audience],
   );
-  await stickerService.saveMentions(id, userId, stickers);
+  await stickerService.saveMentions(id, userId, stickers, mediaUrl);
   if (closeIds) await notifyCloseFriends(userId);
   return { id, mediaUrl, music: clip, stickers, closeFriends: audience === 'close' };
 }

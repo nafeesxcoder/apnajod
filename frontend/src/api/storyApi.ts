@@ -171,6 +171,11 @@ export const storyApi = {
     return (data.sticker as StorySticker | null) ?? null;
   },
 
+  /** A story someone mentioned you in: add it to your own story (a copy for 24 hours). */
+  async addMentionedStory(accessToken: string, storyId: string): Promise<{ added: boolean; storyId: string }> {
+    return authFetch(`/stories/mentioned/${storyId}/add`, accessToken, { method: "POST" });
+  },
+
   async responses(accessToken: string, storyId: string): Promise<StoryResponses> {
     const data = await authFetch(`/stories/${storyId}/responses`, accessToken);
     return { views: data.views || [], likes: data.likes || [], votes: data.votes || [], answers: data.answers || [] };
