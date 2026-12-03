@@ -93,6 +93,11 @@ const deleteMessageHandler = wrap(async (req) => {
   return chatService.deleteMessage(req.params.conversationId, req.user.id, req.params.messageId);
 });
 
+// Clear chat: this chat's messages go from your side only.
+const clearConversation = wrap(async (req) => {
+  return chatService.clearConversationForMe(req.params.conversationId, req.user.id);
+});
+
 const putMessageState = wrap(async (req) => {
   return chatService.setMessageState(req.params.conversationId, req.user.id, req.params.messageId, req.body);
 });
@@ -195,6 +200,7 @@ module.exports = {
   putEditMessage,
   deleteMessageHandler,
   putMessageState,
+  clearConversation,
   getSettingsHandler,
   putSettingsHandler,
   uploadMedia,

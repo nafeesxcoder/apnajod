@@ -213,6 +213,11 @@ export const chatApi = {
     }) as Promise<PersistenceResult<{ ok: boolean }>>;
   },
 
+  /** Clear chat: every message goes from your side only. The other person keeps theirs. */
+  async clearChat(accessToken: string, conversationId: string): Promise<{ ok: boolean; cleared: number }> {
+    return authFetch(`/chat/${conversationId}/clear`, accessToken, { method: "POST" }) as unknown as Promise<{ ok: boolean; cleared: number }>;
+  },
+
   /** Which of these members are online, for the chat list's green dots. */
   async presenceFor(accessToken: string, userIds: string[]): Promise<Record<string, boolean>> {
     if (!userIds.length) return {};

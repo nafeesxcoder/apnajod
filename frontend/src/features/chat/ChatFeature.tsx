@@ -13,6 +13,7 @@ import { useStoryStatus } from "../stories/storyStore";
 import { postIdFromText } from "../posts/profileLink";
 import {
   ActivityIndicator,
+  Alert,
   Animated,
   Easing,
   Image,
@@ -2406,6 +2407,30 @@ export function ChatScreen({
     await onMessageState(messageId, { pinned: !current?.pinnedAt });
     setSelectedMessageId(null);
   };
+  // Clear chat: asks first, then every message goes from your side (the other person keeps theirs).
+  const clearChat = () => {
+    Alert.alert(
+      "Clear chat?",
+      "All messages will be removed from your side only. The other person keeps theirs.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Clear",
+          style: "destructive",
+          onPress: () => {
+            if (!accessToken) return;
+            chatApi
+              .clearChat(accessToken, conversationIdFor(match))
+              .then(() => {
+                setHiddenMessageIds(previewMessages.map((item) => item.id));
+                setMessageActionNotice("Chat cleared.");
+              })
+              .catch(() => setMessageActionNotice("Could not clear the chat. Try again."));
+          },
+        },
+      ],
+    );
+  };
   const hideForMe = async (messageId: string) => {
     setHiddenMessageIds((current) => [...current, messageId]);
     await onMessageState(messageId, { hidden: true });
@@ -3775,6 +3800,10 @@ export function ChatScreen({
             onSafety={() => {
               setOptionsOpen(false);
               setSafetyOpen(true);
+            }}
+            onClearChat={() => {
+              setOptionsOpen(false);
+              clearChat();
             }}
             onSelectMessages={() => {
               setOptionsOpen(false);
@@ -6102,6 +6131,7 @@ function ChatOptionsSheet({
   onSelectMessages,
   onToggleMute,
   onToggleScreenshots,
+  onClearChat,
   retentionMode,
   onRetention,
   background,
@@ -6130,6 +6160,7 @@ function ChatOptionsSheet({
   onSelectMessages: () => void;
   onToggleMute: () => void;
   onToggleScreenshots: () => void;
+  onClearChat: () => void;
 }) {
   // Which row is open inline: the timer choices, or the background choices.
   const [openRow, setOpenRow] = useState<"retention" | "background" | null>(null);
@@ -6146,6 +6177,7 @@ function ChatOptionsSheet({
     { title: "Select messages", sub: "Forward, copy or delete several", icon: "checkmark-done-outline" as const, tint: "#E6EEF7", color: "#B0245F", onPress: onSelectMessages, variant: "plain" as const },
     { title: "Disappearing messages", sub: "Messages vanish after the time you choose", icon: "timer-outline" as const, tint: "#FBEAEE", color: "#B0245F", onPress: () => setOpenRow(openRow === "retention" ? null : "retention"), variant: "tile" as const },
     { title: "Mute notifications", sub: muted ? "Muted: no alerts from this chat" : "Notifications are on", icon: "notifications-off-outline" as const, tint: "#F1EEF9", color: "#8A4B65", onPress: onToggleMute, variant: "toggle" as const },
+    { title: "Clear chat", sub: "Removes all messages from your side", icon: "trash-outline" as const, tint: "#FBEAEA", color: "#B3261E", onPress: onClearChat, variant: "plain" as const },
     { title: "Chat appearance", sub: "Background and theme", icon: "color-palette-outline" as const, tint: "#FFF4E5", color: "#B26A00", onPress: () => setOpenRow(openRow === "background" ? null : "background"), variant: "swatches" as const },
   ];
   const privacyRows = screenshotDetection

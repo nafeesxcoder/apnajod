@@ -296,6 +296,27 @@ async function deleteMessage(peerId, userId, messageId) {
   return rowToMessage(updated, userId);
 }
 
+/**
+ * "Clear chat": every message in this chat goes from your side only (the other
+ * person keeps theirs). New messages after that show as usual.
+ */
+async function clearConversationForMe(peerId, userId) {
+  await assertParticipant(peerId, userId);
+  const conversationId = storageKey(userId, peerId);
+  const rows = await query("SELECT id, hidden_by FROM chat_messages WHERE conversation_id = ?", [conversationId]);
+  let cleared = 0;
+  for (const row of rows) {
+    const hidden = parseJsonColumn(row.hidden_by, []);
+    if (hidden.includes(userId)) continue;
+    await query(
+      "UPDATE chat_messages SET hidden_by = ?, updated_at_ms = ? WHERE id = ? AND conversation_id = ?",
+      [JSON.stringify([...hidden, userId]), Date.now(), row.id, conversationId],
+    );
+    cleared += 1;
+  }
+  return { ok: true, cleared };
+}
+
 async function setMessageState(peerId, userId, messageId, input) {
   const conversationId = storageKey(userId, peerId);
   const row = await getOwnedMessage(peerId, userId, messageId);
@@ -1024,6 +1045,7 @@ module.exports = {
   votePoll,
   listMessages,
   sendMessage,
+  clearConversationForMe,
   createDateProposal,
   updateDatePlanStatus,
   shareLiveLocation,
