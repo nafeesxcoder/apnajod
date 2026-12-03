@@ -1,6 +1,7 @@
 import { createElement, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Platform, Pressable, Text, View } from "react-native";
 import { Modal } from "../../components/BackModal";
+import { useHiddenStatusBar } from "../../components/HideStatusBar";
 import { Ionicons } from "@expo/vector-icons";
 
 import { fonts, palette, radius } from "../../theme";
@@ -102,8 +103,9 @@ export function WebCamera({
     onClose();
   };
 
+  const modalOpen = useHiddenStatusBar(visible);
   return (
-    <Modal visible={visible} animationType="fade" onRequestClose={close}>
+    <Modal visible={modalOpen} animationType="fade" onRequestClose={close}>
       <View style={{ height, backgroundColor: "#000", alignItems: "center", justifyContent: "center" }}>
         {createElement("video", {
           ref: video,

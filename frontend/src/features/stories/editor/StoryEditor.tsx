@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Animated, Image, Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { Gesture, GestureDetector, GestureHandlerRootView } from "react-native-gesture-handler";
 import { Modal } from "../../../components/BackModal";
+import { useHiddenStatusBar } from "../../../components/HideStatusBar";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 
@@ -409,11 +410,9 @@ export function StoryEditor({
   const rect = photo ? cropRect(photo.width, photo.height, state.crop) : { x: 0, y: 0, width: 1, height: 1 };
   // Whether the photo already fills the frame (the Fill button then gives back the whole photo).
   const filled = !!photo && Math.abs(state.crop.zoom - coverZoom(photo.width, photo.height)) < 0.01;
-  // The line under the share buttons: how to use the story now, or how long it stays.
+  // The line under the share buttons: how to use the story while it is still empty. Nothing once it has content.
   const emptyStory = state.items.length === 0 && state.strokes.length === 0;
-  const hint = emptyStory
-    ? `${textStory ? "Swipe for colours" : "Pinch to zoom · swipe for filters"} · disappears after 24 hours`
-    : "Disappears after 24 hours";
+  const hint = emptyStory ? (textStory ? "Swipe for colours" : "Pinch to zoom · swipe for filters") : "";
   // A tool on the right: its name, then a round button.
   const railItem = (label: string, onPress: () => void, child: ReactNode) => (
     <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
@@ -469,8 +468,9 @@ export function StoryEditor({
     </Pressable>
   );
 
+  const modalOpen = useHiddenStatusBar(!!photo);
   return (
-    <Modal visible={!!photo} animationType="fade" onRequestClose={close}>
+    <Modal visible={modalOpen} animationType="fade" onRequestClose={close}>
       <GestureHandlerRootView style={{ flex: 1 }}>
       <View style={{ height: screenHeight, backgroundColor: "#000", alignItems: "center", justifyContent: "flex-start" }}>
         <View style={{ width: fw, height: screenHeight }}>

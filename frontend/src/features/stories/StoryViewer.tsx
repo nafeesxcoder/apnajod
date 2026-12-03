@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Alert, Animated, Easing, Image, Pressable, Text, View, useWindowDimensions } from "react-native";
 import { Modal } from "../../components/BackModal";
+import { useHiddenStatusBar } from "../../components/HideStatusBar";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { GlassIconButton } from "./StoryGlass";
@@ -202,8 +203,9 @@ export function StoryViewer({
     onDeleted(story.id);
   };
 
+  const modalOpen = useHiddenStatusBar(open);
   return (
-    <Modal visible={open} animationType="fade" onRequestClose={onClose}>
+    <Modal visible={modalOpen} animationType="fade" onRequestClose={onClose}>
       <View style={{ height, backgroundColor: "#000" }}>
         {story ? (
           <>

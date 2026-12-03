@@ -69,9 +69,18 @@ describe("stories", () => {
     expect(viewer).toContain("`Story ${storyId}: ${mediaUrl}`");
   });
 
-  it("says the story goes after 24 hours and sits at the top of Home", () => {
-    expect(editor).toContain("disappears after 24 hours");
+  it("does not say the 24 hours in the composer and sits at the top of Home", () => {
+    expect(editor).not.toContain("disappears after 24 hours");
+    expect(editor).not.toContain("Disappears after 24 hours");
     expect(home).toContain("<StoriesTray");
+  });
+
+  it("hides the status bar on the full-screen story surfaces", () => {
+    // The Modal opens only after the status bar is hidden (see useHiddenStatusBar).
+    expect(editor).toContain("useHiddenStatusBar(!!photo)");
+    expect(editor).toContain("visible={modalOpen}");
+    expect(read("StoryViewer.tsx")).toContain("useHiddenStatusBar(open)");
+    expect(read("WebCamera.tsx")).toContain("useHiddenStatusBar(visible)");
   });
 });
 
