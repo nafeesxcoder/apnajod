@@ -83,10 +83,24 @@ function expoMessages(tokens, payload) {
   // carries categoryId inside data too (that is where Accept, Decline, Reply come from).
   const callData = isCall ? { ...extra, categoryId: "incoming_call" } : extra;
   return tokens.map((to) => {
-    // A call is data only: the phone's own full-screen call screen shows it and rings
-    // the ringtone the person chose. A message with a title would show by itself, with
-    // no call screen. A call that is not picked up in a minute is dropped.
-    if (isCall) return { to, data: callData, priority: "high", ttl: 60 };
+    // A call carries a title and rings on its call channel with Accept and Decline, so it
+    // shows on every app version. Expo hands our data to the phone as a JSON string under
+    // "body", so an app whose call service cannot read that (v10) leaves the call to Expo,
+    // which shows this notification; one that can (v11+) opens the full-screen call
+    // screen instead. A data-only call showed nothing on v10. Dropped after a minute.
+    if (isCall) {
+      return {
+        to,
+        title: title || "Apnajoda",
+        body: body || "",
+        data: callData,
+        sound: "default",
+        priority: "high",
+        channelId: "incoming_calls",
+        categoryId: "incoming_call",
+        ttl: 60,
+      };
+    }
     return {
       to,
       title: title || "Apnajoda",
@@ -112,7 +126,12 @@ function callChannelFor(ringtone) {
 function messagesFor(rows, payload) {
   if (payload?.type !== "incoming_call") return expoMessages(rows.map((row) => row.token), payload);
   // The ringtone rides in the data, so the phone's call screen loops that one (the default when none).
-  return rows.flatMap((row) => expoMessages([row.token], { ...payload, ringtone: CALL_RINGTONES.includes(row.call_ringtone) ? row.call_ringtone : "soft_bell" }));
+  return rows.flatMap((row) =>
+    expoMessages([row.token], { ...payload, ringtone: CALL_RINGTONES.includes(row.call_ringtone) ? row.call_ringtone : "soft_bell" }).map((message) => ({
+      ...message,
+      channelId: callChannelFor(row.call_ringtone),
+    })),
+  );
 }
 
 async function notifyDevices(userId, payload) {
@@ -182,4 +201,5 @@ module.exports = {
   removeDeviceToken,
   isExpoToken,
   expoMessages,
+  messagesFor,
 };

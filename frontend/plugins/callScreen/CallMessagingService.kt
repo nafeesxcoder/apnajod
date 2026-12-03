@@ -9,6 +9,7 @@ import android.content.Intent
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import com.google.firebase.messaging.RemoteMessage
+import org.json.JSONObject
 import expo.modules.notifications.service.ExpoFirebaseMessagingService
 
 /**
@@ -17,12 +18,34 @@ import expo.modules.notifications.service.ExpoFirebaseMessagingService
  */
 class CallMessagingService : ExpoFirebaseMessagingService() {
   override fun onMessageReceived(remoteMessage: RemoteMessage) {
-    val data = remoteMessage.data
-    if (data["type"] == "incoming_call") {
-      showCallScreen(data)
+    val call = callData(remoteMessage.data)
+    if (call != null) {
+      showCallScreen(call)
     } else {
       super.onMessageReceived(remoteMessage)
     }
+  }
+
+  /**
+   * The call's fields, or null when this is not a call. Expo's push service sends our
+   * data as a JSON string under "body", so the fields are read from there (and from the
+   * top level, for a sender that puts them there).
+   */
+  private fun callData(data: Map<String, String>): Map<String, String>? {
+    val fields = HashMap<String, String>(data)
+    data["body"]?.let { raw ->
+      try {
+        val json = JSONObject(raw)
+        val keys = json.keys()
+        while (keys.hasNext()) {
+          val key = keys.next()
+          fields[key] = json.optString(key)
+        }
+      } catch (e: Exception) {
+        // Not JSON: a plain body, so not one of our calls.
+      }
+    }
+    return if (fields["type"] == "incoming_call") fields else null
   }
 
   private fun showCallScreen(data: Map<String, String>) {
