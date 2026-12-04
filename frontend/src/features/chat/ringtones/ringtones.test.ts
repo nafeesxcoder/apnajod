@@ -36,9 +36,8 @@ describe("call ringtones", () => {
     const settings = read("src/features/profile/screens/SettingsScreen.tsx");
     expect(settings).not.toContain('label="Call ringtone"');
     expect(settings).not.toContain("<RingtoneSheet");
-    // What is left: making calls ring with the app closed (full screen, Autostart).
-    expect(settings).toContain('label="Calls when the app is closed"');
-    expect(settings).toContain("callRinger?.openAutostartSettings()");
-    expect(settings).toContain("callRinger?.openFullScreenSettings()");
+    // Nothing to set up: no call setting in Settings at all.
+    expect(settings).not.toContain('label="Calls when the app is closed"');
+    expect(settings).not.toContain("callRinger");
   });
 });
