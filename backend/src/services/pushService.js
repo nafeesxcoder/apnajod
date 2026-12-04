@@ -83,11 +83,8 @@ function expoMessages(tokens, payload) {
   // carries categoryId inside data too (that is where Accept, Decline, Reply come from).
   const callData = isCall ? { ...extra, categoryId: "incoming_call" } : extra;
   return tokens.map((to) => {
-    // A call carries a title and rings on its call channel with Accept and Decline, so it
-    // shows on every app version. Expo hands our data to the phone as a JSON string under
-    // "body", so an app whose call service cannot read that (v10) leaves the call to Expo,
-    // which shows this notification; one that can (v11+) opens the full-screen call
-    // screen instead. A data-only call showed nothing on v10. Dropped after a minute.
+    // A call with a title, on its call channel with Accept and Decline: what an iPhone
+    // gets. Android phones get the same call as data only (androidCallMessage below).
     if (isCall) {
       return {
         to,
@@ -122,20 +119,30 @@ function callChannelFor(ringtone) {
   return CALL_RINGTONES.includes(ringtone) ? `incoming_calls_${ringtone}` : "incoming_calls";
 }
 
+/**
+ * A call to an Android phone goes as data only. With a title, Expo sends it as an FCM
+ * notification, which Android shows by itself while the app is closed, without waking
+ * the app's call service: the phone showed a silent notification and never rang. As
+ * data, the call service (v11+) gets it every time, rings the phone's own ringtone and
+ * shows the call with Accept and Decline.
+ */
+function androidCallMessage(message) {
+  return { to: message.to, data: message.data, priority: "high", ttl: 60 };
+}
+
 /** One message per phone. A call rings on the channel of that phone's own ringtone. */
 function messagesFor(rows, payload) {
   if (payload?.type !== "incoming_call") return expoMessages(rows.map((row) => row.token), payload);
   // The ringtone rides in the data, so the phone's call screen loops that one (the default when none).
   return rows.flatMap((row) =>
-    expoMessages([row.token], { ...payload, ringtone: CALL_RINGTONES.includes(row.call_ringtone) ? row.call_ringtone : "soft_bell" }).map((message) => ({
-      ...message,
-      channelId: callChannelFor(row.call_ringtone),
-    })),
+    expoMessages([row.token], { ...payload, ringtone: CALL_RINGTONES.includes(row.call_ringtone) ? row.call_ringtone : "soft_bell" }).map((message) =>
+      row.platform === "ios" ? { ...message, channelId: callChannelFor(row.call_ringtone) } : androidCallMessage(message),
+    ),
   );
 }
 
 async function notifyDevices(userId, payload) {
-  const rows = await query("SELECT token, call_ringtone FROM device_push_tokens WHERE user_id = ?", [userId]);
+  const rows = await query("SELECT token, platform, call_ringtone FROM device_push_tokens WHERE user_id = ?", [userId]);
   if (!rows.length) return;
   const tokens = rows.map((row) => row.token);
   try {
