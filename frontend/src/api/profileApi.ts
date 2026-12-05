@@ -94,12 +94,9 @@ export const profileApi = {
   async getMyProfile(accessToken: string) {
     return announceReward(await authFetch("/profile/me", accessToken));
   },
-  async discoverMatches(accessToken: string, limit = 20, filter: "all" | "active" | "new" = "all") {
-    return authFetch(`/profile/discover?limit=${limit}&filter=${filter}`, accessToken);
-  },
-  /** The members whose boost is running now, for the Home row. */
-  async boostedMembers(accessToken: string, limit = 10) {
-    return authFetch(`/profile/boosted?limit=${limit}`, accessToken);
+  /** boostFirst: the boosted members come first (Find People), the earliest boost first. */
+  async discoverMatches(accessToken: string, limit = 20, filter: "all" | "active" | "new" = "all", boostFirst = false) {
+    return authFetch(`/profile/discover?limit=${limit}&filter=${filter}${boostFirst ? "&boost=first" : ""}`, accessToken);
   },
   async updateProfile(
     accessToken: string,

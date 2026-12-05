@@ -35,10 +35,7 @@ import type { Screen } from "../../../app/navigation/types";
 import { colors, palette, fonts, typeScale } from "../../../theme";
 import { AppCanvas } from "../../../components/AppCanvas";
 
-import { DailyQuestionPopup } from "../components/DailyQuestionPopup";
-import { BoostedRow } from "../components/BoostedRow";
 import { whiteCard } from "../../../components/brand";
-import { Reveal } from "../../../components/motion";
 import type { profileStrength } from "../../../domain/profileStrength";
 
 type RoseAvailability = { freeAvailable: boolean; paidCredits: number };
@@ -49,7 +46,6 @@ const MAX_WIDTH = 720;
 const DESKTOP_MAX_WIDTH = 1000;
 
 export function HomeScreen({
-  preview,
   items,
   matchLoadState,
   matchingPoolStatus,
@@ -57,16 +53,11 @@ export function HomeScreen({
   firstName = "",
   profilePhoto,
   accessToken,
-  boostedItems = [],
   crossedPaths,
-  openDetail,
-  onSparkRewarded,
   navigate,
 }: {
-  preview: boolean;
+  preview?: boolean;
   items: Match[];
-  /** Members whose boost is running now (from the server, not the deck). */
-  boostedItems?: Match[];
   matchLoadState: MemberMatchLoadState;
   matchingPoolStatus: MatchingPoolStatusView | null;
   onRetryMatches: () => void;
@@ -82,8 +73,6 @@ export function HomeScreen({
   onInterested?: (m: Match) => void;
   onSkip?: (m: Match) => void;
   onRose?: (m: Match) => void;
-  /** A Spark was just earned (daily question) - refresh the count. */
-  onSparkRewarded?: () => void;
   /** Profile strength - shown on Home only (not on Profile). */
   strength?: ReturnType<typeof profileStrength>;
   /** The one-time Super Like for a 100% profile has been paid. */
@@ -304,20 +293,6 @@ export function HomeScreen({
             />
 
             {/* Cards arrive one after another (components/motion.tsx). */}
-            {/* Today's question opens as a glass popup over Home (not a card on the page). */}
-            {!preview && (
-              <DailyQuestionPopup
-                accessToken={accessToken}
-                onRewarded={onSparkRewarded}
-              />
-            )}
-
-
-            {!preview && (
-              <Reveal delay={120}>
-                <BoostedRow members={boostedItems.slice(0, 10)} onOpen={openDetail} accessToken={accessToken} />
-              </Reveal>
-            )}
 
 
             {/* Posts from public accounts and your matches, like Instagram. */}

@@ -15,33 +15,27 @@ const number = (name, fallback) => {
 
 module.exports = {
   /**
-   * Likes a free member gets per day. 0 means no limit.
-   *
-   * It defaults to no limit because there is no way to pay yet: a member
-   * stopped on their fifteenth like today would be shown a price and no
-   * till. Set FREE_DAILY_LIKES=15 on the day checkout goes live - the gate
-   * itself is built and tested, it is only waiting for somewhere to pay.
+   * Likes a free member gets per day (5); Plus and Pro have no limit. The
+   * next like on a free plan sends the member to the plans (bought through
+   * Google Play). 0 means no limit; FREE_DAILY_LIKES overrides it.
    */
-  freeDailyLikes: () => number("FREE_DAILY_LIKES", 0),
+  freeDailyLikes: () => number("FREE_DAILY_LIKES", 5),
 
   /**
-   * The age range as a Premium-only filter. Off (everyone's age range
-   * counts) while there is no way to pay - a filter people set and that
-   * does nothing reads as broken. Set PREMIUM_AGE_FILTER=1 when checkout is live.
+   * The age range is a Plus/Pro filter: a free member sees every age, and the
+   * filter screen says so with a way to unlock it. PREMIUM_AGE_FILTER=0 turns
+   * it back on for everyone.
    */
-  premiumAgeFilter: () => number("PREMIUM_AGE_FILTER", 0) === 1,
+  premiumAgeFilter: () => number("PREMIUM_AGE_FILTER", 1) === 1,
 
   /** How long one boost puts a member at the top of other decks. */
   boostMinutes: () => number("BOOST_MINUTES", 30),
 
   /**
-   * How many likers a free member sees in full. 0 means all of them.
-   *
-   * Off for the same reason as the like limit: a locked row with no way to
-   * unlock it is just a worse app. Set FREE_VISIBLE_LIKERS=1 when checkout
-   * is live.
+   * How many likers a free member sees in full (1); the rest show as "Someone
+   * liked your profile" with "See who", which opens the plans. 0 means all.
    */
-  freeVisibleLikers: () => number("FREE_VISIBLE_LIKERS", 0),
+  freeVisibleLikers: () => number("FREE_VISIBLE_LIKERS", 1),
 
   /**
    * What each paid plan hands out every week (Monday, India time). These

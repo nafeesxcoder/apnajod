@@ -56,7 +56,7 @@ test("complete means every step the Profile strength card counts", () => {
   assert.equal(pure.isComplete({ profile, intent, photos: 1 }), true);
   for (const [label, change] of [
     ["no photo", { photos: 0 }],
-    ["short bio", { profile: { ...profile, about: "Hi there" } }],
+    ["no bio", { profile: { ...profile, about: "  " } }],
     ["two hobbies", { profile: { ...profile, hobbies: '["A","B"]' } }],
     ["no work", { profile: { ...profile, profession: "" } }],
     ["selfie pending", { profile: { ...profile, verified: 0, verification_status: "pending" } }],

@@ -21,7 +21,7 @@ import { getChatSocket } from "../../api/chatSocket";
 import { fonts } from "../../theme";
 import { SEAT_COLORS } from "./board";
 import { LudoBoard } from "./LudoBoard";
-import { Avatar, Banner, Confetti, Dice, GoldButton, NightBackground, PlayerCard, SoundPanel, VoiceBar } from "./LudoBits";
+import { Avatar, Confetti, Dice, GoldButton, NightBackground, PlayerCard, SoundPanel, VoiceBar } from "./LudoBits";
 import { type LudoBanner, ludoChange } from "./ludoEvents";
 import { ludoSound } from "./ludoSound";
 import { filterInvitees } from "./ludoText";
@@ -35,19 +35,13 @@ import { VoiceRoom, type VoiceUser } from "./voiceRoom";
 
 const MAX_BOARD = 440;
 
-function lastLine(game: LudoGame, myId: string) {
-  const last = game.state?.last;
-  if (!last) return "";
-  const who = last.userId === myId ? "You" : game.members.find((m) => m.userId === last.userId)?.name ?? "";
-  if (last.type === "no_move") return `${who} rolled ${last.dice} - no move`;
-  if (last.type === "three_sixes") return `${who} rolled three 6s - turn lost`;
-  if (last.type === "roll") return `${who} rolled ${last.dice}`;
-  if (last.type === "left") return `${who} left the game`;
-  if (last.type !== "move") return "";
-  if (last.cut.length) return `${who} cut ${last.cut.map((c) => (c.userId === myId ? "you" : game.members.find((m) => m.userId === c.userId)?.name)).join(", ")}! ✂️`;
-  if (last.to === 56) return `${who} got a token home! 🏠`;
-  if (last.from === -1) return `${who} brought a token out`;
-  return `${who} moved ${last.dice}`;
+/** True when the chosen board's room is light (Classic, Pop): then the headings are dark. */
+function isLightRoom() {
+  const h = L.bgTop.replace("#", "");
+  const r = parseInt(h.slice(0, 2), 16);
+  const g = parseInt(h.slice(2, 4), 16);
+  const b = parseInt(h.slice(4, 6), 16);
+  return 0.299 * r + 0.587 * g + 0.114 * b > 170;
 }
 
 import { OnlineDot } from "../social/OnlineDot";
@@ -110,7 +104,7 @@ function SpinTile({ canSpin, nextAt, onPress }: { canSpin: boolean; nextAt: stri
               <Text style={{ fontFamily: fonts.bodyBold, fontSize: 20, color: L.textSoft }}>🎡 Spin</Text>
               <Ionicons name="checkmark-circle" size={18} color="#34D399" />
             </View>
-            <Text style={{ fontFamily: fonts.body, fontSize: 12, color: L.textSoft }}>Done for today · next spin at {when}</Text>
+            <Text style={{ fontFamily: fonts.bodySemi, fontSize: 13.5, color: L.text }}>Done for today · next spin at {when}</Text>
           </View>
         )}
       </Animated.View>
@@ -131,8 +125,11 @@ export function LudoScreen({
   onBack: () => void;
   onOpenGame: (id: string | null) => void;
 }) {
-  const { width } = useWindowDimensions();
-  const boardSize = Math.min(width - 24, MAX_BOARD);
+  const { width, height } = useWindowDimensions();
+  // Wide windows (a laptop or the web): the board on the left, the players and turn beside it,
+  // so the whole game fits without scrolling. The board is sized to the height as well.
+  const wide = width >= 900;
+  const boardSize = wide ? Math.max(260, Math.min(MAX_BOARD, height - 170, width * 0.5 - 60)) : Math.min(width - 24, MAX_BOARD);
   const [game, setGame] = useState<LudoGame | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -321,7 +318,9 @@ export function LudoScreen({
     void run(async () => {
       let rolled: LudoGame | null = null;
       try {
-        const [next] = await Promise.all([ludoApi.roll(accessToken, gameId!), new Promise((r) => setTimeout(r, 650))]);
+        // The dice stops spinning even if the server is slow: after 8 seconds the member is told to try again.
+        const slow = new Promise<never>((_, reject) => setTimeout(() => reject(new Error("The dice is taking too long. Tap it to roll again.")), 8000));
+        const [next] = await Promise.all([Promise.race([ludoApi.roll(accessToken, gameId!), slow]), new Promise((r) => setTimeout(r, 650))]);
         rolled = next as LudoGame;
         setLanding(rolled.state?.dice ?? null);
         setRolling(false);
@@ -386,9 +385,9 @@ export function LudoScreen({
             })
           }
           hitSlop={8}
-          style={{ paddingHorizontal: 12, height: 34, borderRadius: 17, borderWidth: 1, borderColor: "rgba(244,63,94,0.6)", alignItems: "center", justifyContent: "center" }}
+          style={{ paddingHorizontal: 16, height: 38, borderRadius: 19, backgroundColor: "#E11D48", alignItems: "center", justifyContent: "center", shadowColor: "#9F1239", shadowOpacity: 0.3, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 3 }}
         >
-          <Text style={{ fontFamily: fonts.bodyBold, fontSize: 13, color: "#FDA4AF" }}>Leave</Text>
+          <Text style={{ fontFamily: fonts.bodyBold, fontSize: 14, color: "#FFFFFF" }}>Leave</Text>
         </Pressable>
       )}
     </View>
@@ -400,9 +399,13 @@ export function LudoScreen({
     </Text>
   );
 
-  const shell = (title: string, body: React.ReactNode, overlay?: React.ReactNode) => (
+  const shell = (title: string, body: React.ReactNode, overlay?: React.ReactNode, vivid?: boolean) => (
     <View style={{ flex: 1, backgroundColor: L.bgMid }}>
-      <NightBackground />
+      {vivid ? (
+        <LinearGradient colors={[L.bgTop, L.bgMid, L.bgBottom]} start={{ x: 0, y: 0 }} end={{ x: 0.6, y: 1 }} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }} />
+      ) : (
+        <NightBackground />
+      )}
       <SafeAreaView style={{ flex: 1 }}>
         {header(title)}
         {errorLine}
@@ -427,6 +430,10 @@ export function LudoScreen({
         return created;
       });
     const inviteLabel = picked.length === 0 ? "Pick who to invite" : `Create room & invite ${picked.length}`;
+    // The lobby's rows: white cards with dark text, so they read at a glance.
+    const roomInk = isLightRoom() ? "#1F1235" : "#FFFFFF";
+    const roomSoft = isLightRoom() ? "#4B3B5C" : "#FFE4F5";
+    const lobbyRow = { flexDirection: "row" as const, alignItems: "center" as const, gap: 12, padding: 12, borderRadius: 20, backgroundColor: "#FFFFFF", borderWidth: 2, borderColor: "#FFFFFF", shadowColor: "#2E1065", shadowOpacity: 0.12, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 2 };
     return shell(
       "Ludo",
       <View style={{ flex: 1 }}>
@@ -439,18 +446,18 @@ export function LudoScreen({
               </View>
             ))}
           </View>
-          <Text style={{ fontFamily: fonts.display, fontSize: 28, color: L.text, marginTop: 8 }}>Play Ludo together</Text>
-          <Text style={{ fontFamily: fonts.body, fontSize: 14, color: L.textSoft }}>Talk live on mic while you play 🎙️</Text>
+          <Text style={{ fontFamily: fonts.display, fontSize: 30, color: roomInk, marginTop: 8, textShadowColor: "rgba(60,0,80,0.45)", textShadowOffset: { width: 0, height: 2 }, textShadowRadius: 6 }}>Play Ludo together</Text>
+          <Text style={{ fontFamily: fonts.bodyBold, fontSize: 14, color: roomSoft }}>Talk live on mic while you play 🎙️</Text>
         </View>
 
         {wallet && (
           <View style={{ flexDirection: "row", gap: 8 }}>
-            <Pressable accessibilityRole="button" accessibilityLabel="Open the Ludo store" onPress={() => setStoreOpen(true)} style={{ flex: 1, padding: 12, borderRadius: 18, backgroundColor: L.glass, borderWidth: 1, borderColor: L.glassBorder, gap: 2 }}>
-              <Text style={{ fontFamily: fonts.bodyBold, fontSize: 20, color: L.text }}>{wallet.coins} coins</Text>
-              <Text style={{ fontFamily: fonts.body, fontSize: 12, color: L.textSoft }}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Open the Ludo store" onPress={() => setStoreOpen(true)} style={{ flex: 1, padding: 14, borderRadius: 20, backgroundColor: "#FFFFFF", gap: 2, shadowColor: "#2E1065", shadowOpacity: 0.2, shadowRadius: 12, shadowOffset: { width: 0, height: 6 }, elevation: 4 }}>
+              <Text style={{ fontFamily: fonts.bodyBold, fontSize: 22, color: "#1F1235" }}>{wallet.coins} coins</Text>
+              <Text style={{ fontFamily: fonts.body, fontSize: 12, color: "#6B5B7B" }}>
                 {wallet.level} · {wallet.wins} wins{wallet.streak > 1 ? ` · 🔥${wallet.streak}` : ""}
               </Text>
-              <Text style={{ fontFamily: fonts.bodySemi, fontSize: 12, color: L.text, marginTop: 4 }}>🛍️ Store & settings ›</Text>
+              <Text style={{ fontFamily: fonts.bodyBold, fontSize: 12.5, color: "#7C3AED", marginTop: 4 }}>🛍️ Store & settings ›</Text>
             </Pressable>
             <SpinTile canSpin={wallet.canSpin} nextAt={wallet.spinReadyAt} onPress={() => showDailySpin()} />
             <DailySpinHost accessToken={accessToken} />
@@ -458,22 +465,22 @@ export function LudoScreen({
         )}
 
         {leaders.length > 0 && (
-          <View style={{ padding: 12, borderRadius: 18, backgroundColor: L.glass, borderWidth: 1, borderColor: L.glassBorder, gap: 8 }}>
-            <Text style={{ fontFamily: fonts.bodyBold, fontSize: 15, color: L.text }}>🏆 This week's top players</Text>
+          <View style={{ padding: 14, borderRadius: 20, backgroundColor: "#FFFFFF", gap: 10, shadowColor: "#2E1065", shadowOpacity: 0.15, shadowRadius: 12, shadowOffset: { width: 0, height: 5 }, elevation: 3 }}>
+            <Text style={{ fontFamily: fonts.bodyBold, fontSize: 16, color: "#1F1235" }}>🏆 This week's top players</Text>
             {leaders.slice(0, 5).map((row) => (
               <View key={row.userId} style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-                <Text style={{ width: 24, fontFamily: fonts.bodyBold, fontSize: 14, color: row.rank <= 3 ? L.gold : L.textSoft }}>{["🥇", "🥈", "🥉"][row.rank - 1] ?? row.rank}</Text>
+                <Text style={{ width: 24, fontFamily: fonts.bodyBold, fontSize: 14, color: row.rank <= 3 ? "#D97706" : "#6B5B7B" }}>{["🥇", "🥈", "🥉"][row.rank - 1] ?? row.rank}</Text>
                 <Avatar member={{ name: row.name, photo: row.photo }} size={30} />
-                <Text numberOfLines={1} style={{ flex: 1, fontFamily: row.me ? fonts.bodyBold : fonts.bodySemi, fontSize: 14, color: L.text }}>
+                <Text numberOfLines={1} style={{ flex: 1, fontFamily: row.me ? fonts.bodyBold : fonts.bodySemi, fontSize: 14, color: "#1F1235" }}>
                   {row.me ? "You" : row.name}
                 </Text>
-                <Text style={{ fontFamily: fonts.bodyBold, fontSize: 13, color: L.text }}>{row.coins} coins</Text>
+                <Text style={{ fontFamily: fonts.bodyBold, fontSize: 13, color: "#1F1235" }}>{row.coins} coins</Text>
               </View>
             ))}
           </View>
         )}
 
-        <Text style={{ fontFamily: fonts.bodyBold, fontSize: 15, color: L.text }}>How many players?</Text>
+        <Text style={{ fontFamily: fonts.bodyBold, fontSize: 16, color: roomInk }}>How many players?</Text>
         <View style={{ flexDirection: "row", gap: 10 }}>
           {[2, 3, 4].map((n) => {
             const on = count === n;
@@ -487,24 +494,24 @@ export function LudoScreen({
                   setCount(n);
                   setPicked((list) => list.slice(0, n - 1));
                 }}
-                style={{ flex: 1, alignItems: "center", paddingVertical: 14, borderRadius: 18, borderWidth: 2, borderColor: on ? L.gold : L.glassBorder, backgroundColor: on ? "rgba(246,196,69,0.14)" : L.glass }}
+                style={{ flex: 1, alignItems: "center", paddingVertical: 14, borderRadius: 20, borderWidth: 2, borderColor: on ? "#F59E0B" : "#FFFFFF", backgroundColor: on ? "#FFE58A" : "#FFFFFF", shadowColor: "#2E1065", shadowOpacity: on ? 0.25 : 0.12, shadowRadius: 10, shadowOffset: { width: 0, height: 5 }, elevation: on ? 5 : 2 }}
               >
                 <View style={{ flexDirection: "row", gap: 3, marginBottom: 6 }}>
                   {SEAT_COLORS.slice(0, n).map((c) => (
                     <View key={c} style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: c, borderWidth: 1.5, borderColor: "#FFFFFF" }} />
                   ))}
                 </View>
-                <Text style={{ fontFamily: fonts.bodyBold, fontSize: 24, color: L.text }}>{n}</Text>
-                <Text style={{ fontFamily: fonts.body, fontSize: 12, color: L.textSoft }}>players</Text>
+                <Text style={{ fontFamily: fonts.bodyBold, fontSize: 26, color: "#1F1235" }}>{n}</Text>
+                <Text style={{ fontFamily: fonts.bodySemi, fontSize: 12.5, color: "#6B5B7B" }}>players</Text>
               </Pressable>
             );
           })}
         </View>
 
-        <Text style={{ fontFamily: fonts.bodyBold, fontSize: 15, color: L.text, marginTop: 6 }}>
+        <Text style={{ fontFamily: fonts.bodyBold, fontSize: 16, color: roomInk, marginTop: 6 }}>
           Invite {count - 1} {count - 1 === 1 ? "match" : "matches"} ({picked.length}/{count - 1})
         </Text>
-        {matches.length === 0 && <Text style={{ fontFamily: fonts.body, fontSize: 13, color: L.textSoft }}>Match with someone first to play together.</Text>}
+        {matches.length === 0 && <Text style={{ fontFamily: fonts.bodySemi, fontSize: 13.5, color: roomInk }}>Match with someone first to play together.</Text>}
         {matches.length > 0 && searchBox}
         {!!search.trim() && filterInvitees(matches, search).length === 0 && noneFound}
         {[
@@ -520,10 +527,10 @@ export function LudoScreen({
               accessibilityState={{ checked: on }}
               accessibilityLabel={`Invite ${m.name}`}
               onPress={() => toggle(m.id)}
-              style={[glassRow, on && { borderColor: L.gold, backgroundColor: "rgba(246,196,69,0.12)" }]}
+              style={[lobbyRow, on && { borderColor: "#F59E0B", backgroundColor: "#FFF7D6" }]}
             >
               <Avatar member={{ name: m.name, photo: m.photo || null }} size={44} />
-              <Text style={{ flex: 1, fontFamily: fonts.bodyBold, fontSize: 15, color: L.text }}>{m.name}</Text>
+              <Text style={{ flex: 1, fontFamily: fonts.bodyBold, fontSize: 16, color: "#1F1235" }}>{m.name}</Text>
               {on ? (
                 // The invite is sent from the row you picked - no scrolling
                 // past the whole list to find the button.
@@ -538,14 +545,14 @@ export function LudoScreen({
                   <Text style={{ fontFamily: fonts.bodyBold, fontSize: 13, color: "#FFFFFF" }}>{picked.length > 1 ? `Invite ${picked.length}` : "Invite"}</Text>
                 </Pressable>
               ) : (
-                <Ionicons name="ellipse-outline" size={26} color={L.textMuted} />
+                <Ionicons name="ellipse-outline" size={26} color="#A78BFA" />
               )}
             </Pressable>
           );
         })}
       </ScrollView>
       {/* Always on screen, however long the list is. */}
-      <View style={{ paddingHorizontal: 16, paddingTop: 10, paddingBottom: 14, borderTopWidth: 1, borderTopColor: L.glassBorder, backgroundColor: L.bgMid }}>
+      <View style={{ paddingHorizontal: 16, paddingTop: 10, paddingBottom: 14, borderTopWidth: 1, borderTopColor: "rgba(255,255,255,0.35)", backgroundColor: "rgba(60,10,90,0.4)" }}>
         <GoldButton
           label={inviteLabel}
           accessibilityLabel={picked.length === 0 ? "Pick who to invite" : "Create room and invite"}
@@ -555,6 +562,8 @@ export function LudoScreen({
         />
       </View>
       </View>,
+      undefined,
+      true,
     );
   }
 
@@ -589,7 +598,7 @@ export function LudoScreen({
                 <Text style={{ fontFamily: fonts.bodyBold, fontSize: 15, color: L.text }}>
                   {member ? `${member.name}${member.userId === myId ? " (you)" : ""}${member.userId === game.hostId ? " · host" : ""}` : "Open seat"}
                 </Text>
-                <Text style={{ fontFamily: fonts.bodySemi, fontSize: 12, color: member?.status === "joined" ? "#86EFAC" : L.textSoft }}>
+                <Text style={{ fontFamily: fonts.bodySemi, fontSize: 14, color: member?.status === "joined" ? (isLightRoom() ? "#15803D" : "#86EFAC") : L.text }}>
                   {member ? (member.status === "joined" ? "Ready" : "Invited - waiting to join") : "Invite someone"}
                 </Text>
               </View>
@@ -647,7 +656,7 @@ export function LudoScreen({
           />
         )}
         {!game.isHost && me?.status === "joined" && game.status === "waiting" && (
-          <Text style={{ textAlign: "center", fontFamily: fonts.body, fontSize: 13, color: L.textSoft }}>Waiting for the host to start...</Text>
+          <Text style={{ textAlign: "center", fontFamily: fonts.bodySemi, fontSize: 15, color: L.text }}>Waiting for the host to start...</Text>
         )}
       </ScrollView>,
     );
@@ -721,10 +730,9 @@ export function LudoScreen({
   return shell(
     "Ludo",
     <ScrollView contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: 30, gap: 10 }}>
-      <View style={{ flexDirection: "row", gap: 8 }}>
-        <PlayerCard game={game} seat={0} voice={voiceUsers} myId={myId} reaction={reactions[state.players.find((p) => p.seat === 0)?.userId ?? ""] ?? null} />
-        <PlayerCard game={game} seat={1} voice={voiceUsers} myId={myId} flip reaction={reactions[state.players.find((p) => p.seat === 1)?.userId ?? ""] ?? null} />
-      </View>
+      {wide ? (
+        <View style={{ flexDirection: "row", gap: 24, alignItems: "flex-start", paddingHorizontal: 12 }}>
+          <View style={{ width: boardSize }}>
       <View>
         <LudoBoard
           game={game}
@@ -736,9 +744,14 @@ export function LudoScreen({
           tokenStyle={TOKEN_STYLES[prefs.token]!}
           stepMs={stepMs(prefs.speed)}
         />
-        <Banner banner={banner?.banner ?? null} stamp={banner?.stamp ?? 0} />
         {/* A token got home: a little confetti over the board, never in the way. */}
         {banner?.banner.kind === "home" && <Confetti key={banner.stamp} />}
+      </View>
+          </View>
+          <View style={{ flex: 1, gap: 10 }}>
+      <View style={{ flexDirection: "row", gap: 8 }}>
+        <PlayerCard game={game} seat={0} voice={voiceUsers} myId={myId} reaction={reactions[state.players.find((p) => p.seat === 0)?.userId ?? ""] ?? null} />
+        <PlayerCard game={game} seat={1} voice={voiceUsers} myId={myId} flip reaction={reactions[state.players.find((p) => p.seat === 1)?.userId ?? ""] ?? null} />
       </View>
       <View style={{ flexDirection: "row", gap: 8 }}>
         <PlayerCard game={game} seat={3} voice={voiceUsers} myId={myId} reaction={reactions[state.players.find((p) => p.seat === 3)?.userId ?? ""] ?? null} />
@@ -747,20 +760,17 @@ export function LudoScreen({
 
       {!state.finished && (
         <LinearGradient
-          colors={[`${SEAT_COLORS[turnSeat]}55`, "rgba(255,255,255,0.05)"]}
+          colors={[`${SEAT_COLORS[turnSeat]}99`, "rgba(255,255,255,0.12)"]}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
-          style={{ flexDirection: "row", alignItems: "center", gap: 16, borderRadius: 22, padding: 14, borderWidth: 1.5, borderColor: myTurn ? L.gold : L.glassBorder }}
+          style={{ flexDirection: "row", alignItems: "center", gap: 16, borderRadius: 22, padding: 14, borderWidth: myTurn ? 2.5 : 1.5, borderColor: myTurn ? L.gold : L.glassBorder }}
         >
           <Pressable accessibilityRole="button" accessibilityLabel={canRoll ? "Roll the dice" : `Dice ${state.dice ?? ""}`} disabled={!canRoll} onPress={() => void roll()} hitSlop={10}>
             <Dice value={landing ?? state.dice} rolling={rolling} live={canRoll} skin={DICE_SKINS[prefs.dice]} />
           </Pressable>
           <View style={{ flex: 1 }}>
-            <Text style={{ fontFamily: fonts.bodyBold, fontSize: 17, color: myTurn ? L.gold : L.text }}>
+            <Text style={{ fontFamily: fonts.bodyBold, fontSize: 19, color: myTurn ? L.gold : L.text }}>
               {myTurn ? (state.rolled ? "Tap a glowing token" : "Your turn - tap the dice!") : `${turnMember?.name ?? "..."} is playing`}
-            </Text>
-            <Text numberOfLines={2} style={{ fontFamily: fonts.body, fontSize: 13, color: L.textSoft, marginTop: 2 }}>
-              {lastLine(game, myId)}
             </Text>
           </View>
           {amPlaying && (
@@ -818,12 +828,117 @@ export function LudoScreen({
               ))}
           </View>
           <Pressable accessibilityRole="button" accessibilityLabel="Get more emoji and messages" onPress={() => setStoreOpen(true)} style={{ alignSelf: "center", paddingVertical: 4 }}>
-            <Text style={{ fontFamily: fonts.bodySemi, fontSize: 12.5, color: L.gold }}>🔓 More in the store</Text>
+            <Text style={{ fontFamily: fonts.bodyBold, fontSize: 14, color: L.gold }}>🔓 More in the store</Text>
           </Pressable>
         </View>
       )}
 
       {amPlaying && !state.finished && <VoiceBar room={voice} users={voiceUsers} onJoin={() => void joinVoice()} onLeave={leaveVoice} busy={voiceBusy} />}
+          </View>
+        </View>
+      ) : (
+        <>
+      <View style={{ flexDirection: "row", gap: 8 }}>
+        <PlayerCard game={game} seat={0} voice={voiceUsers} myId={myId} reaction={reactions[state.players.find((p) => p.seat === 0)?.userId ?? ""] ?? null} />
+        <PlayerCard game={game} seat={1} voice={voiceUsers} myId={myId} flip reaction={reactions[state.players.find((p) => p.seat === 1)?.userId ?? ""] ?? null} />
+      </View>
+      <View>
+        <LudoBoard
+          game={game}
+          myId={myId}
+          size={boardSize}
+          onMove={(token) => void run(() => ludoApi.move(accessToken, game.id, token))}
+          onStep={() => ludoSound.play("step")}
+          theme={theme}
+          tokenStyle={TOKEN_STYLES[prefs.token]!}
+          stepMs={stepMs(prefs.speed)}
+        />
+        {/* A token got home: a little confetti over the board, never in the way. */}
+        {banner?.banner.kind === "home" && <Confetti key={banner.stamp} />}
+      </View>
+      <View style={{ flexDirection: "row", gap: 8 }}>
+        <PlayerCard game={game} seat={3} voice={voiceUsers} myId={myId} reaction={reactions[state.players.find((p) => p.seat === 3)?.userId ?? ""] ?? null} />
+        <PlayerCard game={game} seat={2} voice={voiceUsers} myId={myId} flip reaction={reactions[state.players.find((p) => p.seat === 2)?.userId ?? ""] ?? null} />
+      </View>
+
+      {!state.finished && (
+        <LinearGradient
+          colors={[`${SEAT_COLORS[turnSeat]}99`, "rgba(255,255,255,0.12)"]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={{ flexDirection: "row", alignItems: "center", gap: 16, borderRadius: 22, padding: 14, borderWidth: myTurn ? 2.5 : 1.5, borderColor: myTurn ? L.gold : L.glassBorder }}
+        >
+          <Pressable accessibilityRole="button" accessibilityLabel={canRoll ? "Roll the dice" : `Dice ${state.dice ?? ""}`} disabled={!canRoll} onPress={() => void roll()} hitSlop={10}>
+            <Dice value={landing ?? state.dice} rolling={rolling} live={canRoll} skin={DICE_SKINS[prefs.dice]} />
+          </Pressable>
+          <View style={{ flex: 1 }}>
+            <Text style={{ fontFamily: fonts.bodyBold, fontSize: 19, color: myTurn ? L.gold : L.text }}>
+              {myTurn ? (state.rolled ? "Tap a glowing token" : "Your turn - tap the dice!") : `${turnMember?.name ?? "..."} is playing`}
+            </Text>
+          </View>
+          {amPlaying && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Send an emoji or a quick message"
+              onPress={() => setReactOpen((v) => !v)}
+              hitSlop={8}
+              style={{ width: 42, height: 42, borderRadius: 21, backgroundColor: reactOpen ? L.gold : L.glassStrong, alignItems: "center", justifyContent: "center" }}
+            >
+              <Text style={{ fontSize: 20 }}>😊</Text>
+            </Pressable>
+          )}
+        </LinearGradient>
+      )}
+
+      {reactOpen && amPlaying && !state.finished && wallet && (
+        <View style={{ borderRadius: 18, padding: 10, gap: 8, backgroundColor: L.glass, borderWidth: 1, borderColor: L.glassBorder }}>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4, justifyContent: "center" }}>
+            {wallet.catalog
+              .filter((item) => item.kind === "emoji" && wallet.unlocked.includes(item.key))
+              .flatMap((item) => item.items ?? [])
+              .map((value) => (
+                <Pressable
+                  key={value}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Send ${value}`}
+                  onPress={() => {
+                    getChatSocket()?.emit("ludo:react", { gameId: game.id, kind: "emoji", value });
+                    setReactOpen(false);
+                  }}
+                  style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}
+                >
+                  <Text style={{ fontSize: 28 }}>{value}</Text>
+                </Pressable>
+              ))}
+          </View>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+            {wallet.catalog
+              .filter((item) => item.kind === "chat" && wallet.unlocked.includes(item.key))
+              .flatMap((item) => item.items ?? [])
+              .map((value) => (
+                <Pressable
+                  key={value}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Send ${value}`}
+                  onPress={() => {
+                    getChatSocket()?.emit("ludo:react", { gameId: game.id, kind: "chat", value });
+                    setReactOpen(false);
+                  }}
+                  style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: 16, backgroundColor: L.glassStrong }}
+                >
+                  <Text style={{ fontFamily: fonts.bodySemi, fontSize: 13, color: L.text }}>{value}</Text>
+                </Pressable>
+              ))}
+          </View>
+          <Pressable accessibilityRole="button" accessibilityLabel="Get more emoji and messages" onPress={() => setStoreOpen(true)} style={{ alignSelf: "center", paddingVertical: 4 }}>
+            <Text style={{ fontFamily: fonts.bodyBold, fontSize: 14, color: L.gold }}>🔓 More in the store</Text>
+          </Pressable>
+        </View>
+      )}
+
+      {amPlaying && !state.finished && <VoiceBar room={voice} users={voiceUsers} onJoin={() => void joinVoice()} onLeave={leaveVoice} busy={voiceBusy} />}
+        </>
+      )}
     </ScrollView>,
     <>
       {results}

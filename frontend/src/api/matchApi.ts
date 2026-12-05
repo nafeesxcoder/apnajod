@@ -10,8 +10,18 @@ async function authFetch(path: string, accessToken: string, options: RequestInit
     },
   });
   const data = await response.json();
-  if (!response.ok) throw new Error(data.error || "Request failed");
+  if (!response.ok) {
+    // The status rides along: 402 means today's free likes are used up.
+    const error = new Error(data.error || "Request failed") as Error & { status?: number };
+    error.status = response.status;
+    throw error;
+  }
   return data;
+}
+
+/** The server said no more likes today (free plan): the app sends them to the plans. */
+export function isOutOfLikes(error: unknown): boolean {
+  return (error as { status?: number } | null)?.status === 402;
 }
 
 /** A mutual match, as GET /matches returns it. */

@@ -145,14 +145,10 @@ const getReferrals = asyncHandler(async (req, res) => {
 const discoverMatches = asyncHandler(async (req, res) => {
   res.set("Cache-Control", "no-store, no-cache, must-revalidate, private");
   const limit = Math.min(50, Number(req.query.limit) || 20);
-  const matches = await profileService.findMatches(req.user.id, limit, String(req.query.filter || "all"));
-  res.json({ ok: true, matches });
-});
-/** The members whose boost is running now, for the Home row. */
-const boostedMembers = asyncHandler(async (req, res) => {
-  res.set("Cache-Control", "no-store, no-cache, must-revalidate, private");
-  const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 10));
-  const matches = await profileService.findBoostedMembers(req.user.id, limit);
+  // Find People asks for boost=first: its boosted members come to the top.
+  const matches = await profileService.findMatches(req.user.id, limit, String(req.query.filter || "all"), {
+    boostFirst: req.query.boost === "first",
+  });
   res.json({ ok: true, matches });
 });
 /** My Rashi, Nakshatra, Manglik and (Premium) the lowest Gun score to show. */
@@ -198,5 +194,4 @@ module.exports = {
   updateExperienceMode,
   completeOnboarding,
   discoverMatches,
-  boostedMembers,
 };

@@ -12,6 +12,7 @@ import { authApi, AuthRequestError, isSessionRejected } from "../api/authApi";
 import { profileApi, onProfileReward } from "../api/profileApi";
 import { uploadPhoto } from "../api/uploadPhoto";
 import {
+  isOutOfLikes,
   matchApi,
   type SparkWallet,
 } from "../api/matchApi";
@@ -483,6 +484,9 @@ function urlBase64ToUint8Array(base64String: string) {
   }
   return outputArray;
 }
+/** The members Find People is showing, by id, so its Like, Pass and Super Like act on the full card. */
+const findPeopleMatches = new Map<string, Match>();
+
 function MilaanApp() {
   // Local state exists only for deterministic frontend preview/offline UX.
   // Production behavior is supplied later through the typed AWS ports.
@@ -780,8 +784,8 @@ function MilaanApp() {
   const [serverDiscoveredMatches, setServerDiscoveredMatches] = useState<
     Match[] | null
   >(null);
-  // Members whose boost is running now: their own row on Home, from the server.
-  const [boostedMembers, setBoostedMembers] = useState<Match[]>([]);
+  // Find People's own deck: boosted members first, refreshed while the screen is open.
+  const [findDeck, setFindDeck] = useState<Match[]>([]);
   const [onboardingComplete, setOnboardingComplete] =
     useState(isCustomerShowcase);
   useEffect(() => {
@@ -1177,12 +1181,6 @@ function MilaanApp() {
             } catch {
               setServerDiscoveredMatches([]);
               setMatchLoadState("error");
-            }
-            try {
-              const boosted = await profileApi.boostedMembers(currentToken);
-              setBoostedMembers((boosted.matches ?? []) as Match[]);
-            } catch {
-              setBoostedMembers([]);
             }
             if (profileData.profile) {
               setProfileDraft((current) => ({
@@ -2044,6 +2042,26 @@ function MilaanApp() {
   useEffect(() => {
     void refreshSparkWallet();
   }, [refreshSparkWallet]);
+  // Find People: boosted members first, the order updating as boosts start and end.
+  const findOpen = screen === "find" && !!accessToken;
+  useEffect(() => {
+    if (!findOpen || !accessToken) return;
+    let live = true;
+    const load = () => {
+      profileApi
+        .discoverMatches(accessToken, 50, "all", true)
+        .then((result) => {
+          if (live) setFindDeck((result.matches ?? []) as Match[]);
+        })
+        .catch(() => undefined);
+    };
+    load();
+    const timer = setInterval(load, 30_000);
+    return () => {
+      live = false;
+      clearInterval(timer);
+    };
+  }, [findOpen, accessToken]);
   // Whichever save takes the profile to 100%, say so and show the new
   // Super Like straight away.
   useEffect(
@@ -2208,7 +2226,10 @@ function MilaanApp() {
     userId: string,
   ): Promise<"accepted" | "pending"> => {
     if (!accessToken) return "pending";
-    const result = await matchApi.decide(accessToken, userId, "interested");
+    const result = await matchApi.decide(accessToken, userId, "interested").catch((error) => {
+      if (isOutOfLikes(error)) sendToPlans();
+      throw error;
+    });
     if (result?.mutual) {
       await loadChatsAndMatches(accessToken);
       return "accepted";
@@ -2273,6 +2294,10 @@ function MilaanApp() {
           tone: "gold",
         });
       } catch (error) {
+        if (isOutOfLikes(error)) {
+          sendToPlans();
+          return;
+        }
         setAppNotice({
           title: "Interest not sent",
           body:
@@ -2369,13 +2394,75 @@ function MilaanApp() {
   const visibleMatches = rankedMatches.filter(
     (match) => !dismissedIds.includes(match.id),
   );
-  const toFindPersonUser = (m: Match) => ({
-    userId: m.id,
-    username: m.name?.toLowerCase().replace(/\s+/g, "_") || "member",
-    name: m.name || "Member",
-    avatarUrl: m.photo || null,
-    isPrivate: false,
-  });
+  const toFindPersonUser = (m: Match) => {
+    findPeopleMatches.set(m.id, m);
+    return {
+      userId: m.id,
+      username: m.name?.toLowerCase().replace(/\s+/g, "_") || "member",
+      name: m.name || "Member",
+      avatarUrl: m.photo || null,
+      isPrivate: false,
+      age: m.age || undefined,
+      city: m.city || undefined,
+      profession: m.profession || undefined,
+      verified: !!m.verified,
+      boosted: !!m.boosted,
+      gun: m.gun ? { score: m.gun.score, max: m.gun.max } : null,
+    };
+  };
+  // Today's free likes are used up: straight to the plans to buy more.
+  const sendToPlans = () => {
+    navigateTo("premium");
+    setAppNotice({
+      title: "Today's free likes are used",
+      body: "Get Plus for unlimited likes, see everyone who liked you, Super Likes and a weekly Boost.",
+      icon: "heart-outline",
+      tone: "gold",
+    });
+  };
+  // A like or pass on Find People: the card plays its animation, then leaves Discover.
+  const dismissAfterAnimation = (id: string) =>
+    setTimeout(() => setDismissedIds((current) => [...new Set([...current, id])]), 700);
+  const likeFromFind = async (userId: string): Promise<boolean> => {
+    const match = findPeopleMatches.get(userId);
+    if (!accessToken || !match) {
+      await likeFromSearch(userId);
+      return true;
+    }
+    try {
+      const result = await matchApi.decide(accessToken, match.id, "interested");
+      trackDiscovery("interested", match);
+      dismissAfterAnimation(match.id);
+      if (result.mutual) {
+        setSelected(match);
+        setScreen("mutual");
+      }
+      return true;
+    } catch (error) {
+      if (isOutOfLikes(error)) {
+        sendToPlans();
+        return false;
+      }
+      setAppNotice({
+        title: "Like not sent",
+        body: error instanceof Error ? error.message : "Your like could not be sent. Please try again.",
+        icon: "heart-dislike-outline",
+        tone: "ruby",
+      });
+      return false;
+    }
+  };
+  const passFromFind = async (userId: string) => {
+    const match = findPeopleMatches.get(userId);
+    if (!accessToken || !match) return;
+    try {
+      await matchApi.decide(accessToken, match.id, "pass");
+      trackDiscovery("skip", match);
+      dismissAfterAnimation(match.id);
+    } catch {
+      // Not saved: they may show again later, nothing else to do.
+    }
+  };
   // Signed in, the server is the only source of truth. The local ledger is
   // for the preview build only - it is what let a reinstall hand out a
   // second free Spark.
@@ -3649,7 +3736,6 @@ function MilaanApp() {
             accessToken={accessToken}
             preview={isPreviewAccessMode}
             items={visibleMatches}
-            boostedItems={boostedMembers}
             matchLoadState={matchLoadState}
             matchingPoolStatus={matchingPoolStatus}
             onRetryMatches={() => void refreshServerMatches()}
@@ -3671,7 +3757,6 @@ function MilaanApp() {
             onInterested={chooseInterested}
             onSkip={passMatch}
             onRose={openRose}
-            onSparkRewarded={() => void refreshSparkWallet()}
             strength={profileStrength({
               firstName: profileDraft.firstName,
               age: profileDraft.age,
@@ -3810,6 +3895,7 @@ function MilaanApp() {
             accessToken={accessToken}
             onBack={() => setScreen("profile")}
             onVerify={() => setScreen("verifyHub")}
+            onFindPeople={() => navigateTo("find")}
           />
         )}
 
@@ -3827,14 +3913,16 @@ function MilaanApp() {
             onMatchContacts={onMatchContacts}
             onOpenPerson={openPerson}
             onFollow={(userId) => likeFromSearch(userId)}
-            discoverUsers={visibleMatches.map(toFindPersonUser)}
-            onLoadFiltered={async (filter) => {
-              if (!accessToken) return [];
-              const result = await profileApi.discoverMatches(accessToken, 50, filter);
-              return ((result.matches ?? []) as Match[])
-                .filter((m) => !blockedIds.includes(m.id) && !dismissedIds.includes(m.id))
-                .map(toFindPersonUser);
+            onLike={likeFromFind}
+            onPass={passFromFind}
+            onSuperLike={(userId) => {
+              const match = findPeopleMatches.get(userId);
+              if (match) openRose(match);
             }}
+            onPlans={() => navigateTo("premium")}
+            discoverUsers={findDeck
+              .filter((m) => !blockedIds.includes(m.id) && !dismissedIds.includes(m.id))
+              .map(toFindPersonUser)}
           />
         )}
 
@@ -4041,6 +4129,8 @@ function MilaanApp() {
           <DiscoveryCenterScreen
             filters={matchFilters}
             onFiltersChange={updateMatchFilters}
+            accessToken={accessToken}
+            onPlans={() => navigateTo("premium")}
             signals={discoverySignals}
             smartDiscovery={smartDiscovery}
             crossedPaths={crossedPaths}

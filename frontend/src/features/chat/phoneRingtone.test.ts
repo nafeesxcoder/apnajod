@@ -5,6 +5,14 @@ import { describe, expect, it } from "vitest";
 const root = join(__dirname, "../../..");
 const read = (path: string) => readFileSync(join(root, path), "utf8").replace(/\r\n/g, "\n");
 const ringer = "modules/call-ringer/android/src/main/java/expo/modules/callringer/";
+// The plugin needs Expo's config tools only when it runs; its MainActivity helper is plain text work.
+const loadPlugin = (): { addCallLock: (source: string) => string } => {
+  const source = read("plugins/withCallScreen.js");
+  const module = { exports: {} as Record<string, unknown> };
+  const fakeRequire = (name: string) => (name === "@expo/config-plugins" ? {} : require(name));
+  new Function("module", "require", "__dirname", source)(module, fakeRequire, join(root, "plugins"));
+  return module.exports as { addCallLock: (source: string) => string };
+};
 
 describe("calls ring like WhatsApp: the phone's own ringtone and volume", () => {
   it("plays the phone's default ringtone on the ring stream, silent and vibrate as the phone is set", () => {
@@ -27,10 +35,45 @@ describe("calls ring like WhatsApp: the phone's own ringtone and volume", () => 
     expect(read("modules/call-ringer/android/src/main/AndroidManifest.xml")).toContain('android:foregroundServiceType="shortService"');
   });
 
-  it("the call screen stops the ringing and no longer plays a tone of its own", () => {
-    const screen = read("plugins/callScreen/IncomingCallActivity.kt");
-    expect(screen).toContain("CallRingService.stop(this)");
-    expect(screen).not.toContain("MediaPlayer");
+  it("the call notification opens the app on its own call screen, not a separate native one", () => {
+    const service = read(ringer + "CallRingService.kt");
+    expect(service).toContain('val screen = callScreen(call, "ring", 0)');
+    expect(service).toContain("CallScreenLock.openApp(this, fields, action, requestCode)");
+    expect(service).not.toContain("IncomingCallActivity");
+    const push = read("plugins/callScreen/CallMessagingService.kt");
+    expect(push).toContain('CallScreenLock.openApp(this, data, "ring", 0)');
+    expect(push).not.toContain("IncomingCallActivity");
+    const plugin = read("plugins/withCallScreen.js");
+    expect(plugin).toContain('const FILES = ["CallMessagingService.kt"];');
+    expect(plugin).not.toContain('"android:name": ".IncomingCallActivity",');
+    // The app shows over the lock screen while the call is on, and lets go after.
+    const lock = read(ringer + "CallScreenLock.kt");
+    expect(lock).toContain("activity.setShowWhenLocked(on)");
+    expect(read("src/features/chat/IncomingCallHost.tsx")).toContain("if (!incomingId && !busy) callRinger?.releaseLockScreen?.();");
+  });
+
+  it("MainActivity lets a call show over the lock screen, when it opens and on a new link", () => {
+    const { addCallLock } = loadPlugin();
+    const main = [
+      "class MainActivity : ReactActivity() {",
+      "  override fun onCreate(savedInstanceState: Bundle?) {",
+      "    setTheme(R.style.AppTheme);",
+      "    super.onCreate(null)",
+      "  }",
+      "",
+      "  override fun getMainComponentName(): String = \"main\"",
+      "}",
+    ].join("\n");
+    const out = addCallLock(main);
+    expect(out).toContain("    expo.modules.callringer.CallScreenLock.apply(this, intent)\n    super.onCreate(null)");
+    expect(out).toContain("  override fun onNewIntent(intent: android.content.Intent) {");
+    expect(out.indexOf("onNewIntent")).toBeLessThan(out.indexOf("getMainComponentName"));
+  });
+
+  it("the app opens on the call from the link: ring shows it, accept picks up, decline turns it down", () => {
+    const push = read("src/app/push/nativePush.native.ts");
+    expect(push).toContain('autoAccept: call.action === "accept",');
+    expect(push).toContain('if (call.action === "decline") {');
   });
 
   it("the open app rings through the same native ringer, falling back where it is missing", () => {

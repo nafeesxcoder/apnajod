@@ -30,11 +30,13 @@ describe('profile strength', () => {
     expect(next?.screen).toBe('profileSetup');
   });
 
-  it('a one-word bio or two hobbies are not enough', () => {
+  it('any bio, even one word, counts in full; two hobbies are not enough', () => {
     const { steps } = profileStrength({ ...complete, bio: 'Hi', hobbies: ['A', 'B'] });
     const done = Object.fromEntries(steps.map((s) => [s.key, s.done]));
-    expect(done.bio).toBe(false);
+    expect(done.bio).toBe(true);
     expect(done.hobbies).toBe(false);
+    const empty = profileStrength({ ...complete, bio: '   ' });
+    expect(Object.fromEntries(empty.steps.map((s) => [s.key, s.done])).bio).toBe(false);
   });
 
   it('one photo is all a profile can have, so one photo is full marks', () => {

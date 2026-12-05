@@ -10,7 +10,7 @@ const pushService = require("./pushService");
  * src/domain/profileStrength.ts), so the card reaching 100% and the reward
  * arriving happen together, and nobody can claim it by editing the app:
  *
- *   a photo · first name, age and gender · a bio of BIO_MIN+ characters ·
+ *   a photo · first name, age and gender · a bio (any length) ·
  *   HOBBIES_MIN+ hobbies · city and work · 3 of the 4 future questions ·
  *   an approved selfie.
  *
@@ -20,7 +20,8 @@ const pushService = require("./pushService");
  */
 const REWARD = "complete_profile";
 const GIFT = { kind: "superlike", quantity: 1 };
-const BIO_MIN = 30;
+/** Any bio counts: one line is enough. */
+const BIO_MIN = 1;
 const HOBBIES_MIN = 3;
 
 function filled(value) {

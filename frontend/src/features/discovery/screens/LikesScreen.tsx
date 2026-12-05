@@ -110,8 +110,7 @@ function LikeRow({
     >
       <TouchableOpacity
         accessibilityRole="button"
-        accessibilityLabel={locked ? "Someone liked your profile" : `Open ${like.name}'s profile`}
-        disabled={locked}
+        accessibilityLabel={locked ? "Someone liked your profile. Get Plus to see who" : `Open ${like.name}'s profile`}
         onPress={onOpen}
         style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 12 }}
       >
@@ -157,6 +156,25 @@ ${like.spark.kind === "superlike" ? "⭐ Super Like" : "Spark"}${like.spark.note
           )}
         </Text>
       </TouchableOpacity>
+      {locked && (
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel="See who liked you"
+          onPress={onOpen}
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 5,
+            paddingHorizontal: 12,
+            minHeight: 34,
+            borderRadius: radius.pill,
+            backgroundColor: palette.crimson,
+          }}
+        >
+          <Ionicons name="eye" size={14} color="#FFFFFF" />
+          <Text style={{ fontFamily: fonts.bodyBold, fontSize: 12.5, color: "#FFFFFF" }}>See who</Text>
+        </TouchableOpacity>
+      )}
       {!locked && !matched && (
         <View
           accessibilityRole="radiogroup"
@@ -684,7 +702,8 @@ export function LikesScreen({
                       busy={deciding === row.like.userId}
                       onAccept={() => void decide(row.like!, "interested")}
                       onPass={() => void decide(row.like!, "pass")}
-                      onOpen={() => openDetail(matchFromLike(row.like!))}
+                      // A hidden liker (free plan): tapping goes to the plans to see who it is.
+                      onOpen={() => (row.like!.locked ? navigate("premium") : openDetail(matchFromLike(row.like!)))}
                     />
                   ) : (
                     <ActivityRow item={row.item!} />

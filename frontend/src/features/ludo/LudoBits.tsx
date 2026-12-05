@@ -133,7 +133,7 @@ function ReactionBubble({ reaction }: { reaction: { value: string; kind: "emoji"
         <Text style={{ fontSize: 34 }}>{reaction.value}</Text>
       ) : (
         <View style={{ backgroundColor: "#FFFFFF", borderRadius: 14, paddingHorizontal: 10, paddingVertical: 5, maxWidth: 170 }}>
-          <Text numberOfLines={2} style={{ fontFamily: fonts.bodyBold, fontSize: 12.5, color: "#5C0F2E" }}>
+          <Text numberOfLines={2} style={{ fontFamily: fonts.bodyBold, fontSize: 14, color: "#5C0F2E" }}>
             {reaction.value}
           </Text>
         </View>
@@ -175,8 +175,8 @@ export function PlayerCard({
         gap: 8,
         padding: 8,
         borderRadius: 18,
-        backgroundColor: turn ? "rgba(255,255,255,0.14)" : L.glass,
-        borderWidth: 1.5,
+        backgroundColor: turn ? "rgba(255,255,255,0.24)" : L.glassStrong,
+        borderWidth: turn ? 2.5 : 1.5,
         borderColor: turn ? SEAT_COLORS[seat] : L.glassBorder,
         opacity: player.out ? 0.4 : 1,
         shadowColor: SEAT_COLORS[seat],
@@ -196,13 +196,13 @@ export function PlayerCard({
         )}
       </View>
       <View style={{ flex: 1, alignItems: flip ? "flex-end" : "flex-start" }}>
-        <Text numberOfLines={1} style={{ fontFamily: fonts.bodyBold, fontSize: 14, color: L.text }}>
+        <Text numberOfLines={1} style={{ fontFamily: fonts.bodyBold, fontSize: 16, color: L.text }}>
           {player.userId === myId ? "You" : member?.name ?? "Player"}
         </Text>
         {player.out ? (
-          <Text style={{ fontFamily: fonts.body, fontSize: 11, color: L.textMuted }}>Left</Text>
+          <Text style={{ fontFamily: fonts.bodySemi, fontSize: 13, color: L.textSoft }}>Left</Text>
         ) : player.place ? (
-          <Text style={{ fontFamily: fonts.bodySemi, fontSize: 12, color: L.gold }}>{["1st", "2nd", "3rd", "4th"][player.place - 1]} 🏆</Text>
+          <Text style={{ fontFamily: fonts.bodyBold, fontSize: 14, color: L.gold }}>{["1st", "2nd", "3rd", "4th"][player.place - 1]} 🏆</Text>
         ) : (
           <View style={{ flexDirection: "row", gap: 3, marginTop: 3 }}>
             {[0, 1, 2, 3].map((i) => (
@@ -507,7 +507,8 @@ export function VoiceBar({ room, users, onJoin, onLeave, busy }: { room: VoiceRo
 // --- Buttons and the win ---------------------------------------------------------
 
 export function GoldButton({ label, onPress, disabled, busy, tone = "gold", accessibilityLabel }: { label: string; onPress: () => void; disabled?: boolean; busy?: boolean; tone?: "gold" | "green"; accessibilityLabel?: string }) {
-  const colors: [string, string] = tone === "gold" ? ["#B0245F", "#8A1A47"] : ["#4ADE80", "#15803D"];
+  // Disabled stays fully readable (a soft lilac, white text), so the player can see what to do next.
+  const colors: [string, string] = disabled ? ["#A78BFA", "#7C3AED"] : tone === "gold" ? ["#F43F5E", "#B0245F"] : ["#4ADE80", "#15803D"];
   return (
     <PressScale
       accessibilityRole="button"
@@ -515,10 +516,13 @@ export function GoldButton({ label, onPress, disabled, busy, tone = "gold", acce
       accessibilityState={{ disabled: !!disabled }}
       disabled={disabled || busy}
       onPress={onPress}
-      style={{ opacity: disabled ? 0.45 : 1 }}
+      style={{ opacity: busy ? 0.7 : 1 }}
     >
-      <LinearGradient colors={colors} style={{ borderRadius: 999, paddingVertical: 15, alignItems: "center", borderWidth: 1.5, borderColor: "rgba(255,255,255,0.5)" }}>
-        {busy ? <ActivityIndicator color="#FFFFFF" /> : <Text style={{ fontFamily: fonts.bodyBold, fontSize: 16, color: "#FFFFFF" }}>{label}</Text>}
+      <LinearGradient
+        colors={colors}
+        style={{ borderRadius: 999, paddingVertical: 17, alignItems: "center", borderWidth: 2, borderColor: "rgba(255,255,255,0.7)", shadowColor: disabled ? "#000" : "#B0245F", shadowOpacity: disabled ? 0 : 0.4, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: disabled ? 0 : 6 }}
+      >
+        {busy ? <ActivityIndicator color="#FFFFFF" /> : <Text style={{ fontFamily: fonts.bodyBold, fontSize: 17, color: "#FFFFFF", letterSpacing: 0.3 }}>{label}</Text>}
       </LinearGradient>
     </PressScale>
   );

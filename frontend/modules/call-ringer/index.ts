@@ -13,6 +13,8 @@ type CallRingerModule = {
   openFullScreenSettings(): boolean;
   manufacturer(): string;
   openAutostartSettings(): boolean;
+  /** The call is over: the app stops showing over the lock screen (missing on builds before v13). */
+  releaseLockScreen?(): void;
 };
 
 export const callRinger: CallRingerModule | null =

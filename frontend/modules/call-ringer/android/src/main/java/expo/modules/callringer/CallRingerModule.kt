@@ -33,6 +33,13 @@ class CallRingerModule : Module() {
       CallRingService.stop(context)
     }
 
+    /** The call is over: the app no longer shows over the lock screen. */
+    Function("releaseLockScreen") {
+      appContext.currentActivity?.let { activity ->
+        activity.runOnUiThread { CallScreenLock.set(activity, false) }
+      }
+    }
+
     /** Android 14+: whether a call may open on the full screen (always true before 14). */
     Function("canUseFullScreen") {
       if (Build.VERSION.SDK_INT < 34) return@Function true

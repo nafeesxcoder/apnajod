@@ -1,6 +1,7 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Linking,
   Platform,
   ScrollView,
@@ -53,11 +54,12 @@ import { LinearGradient } from "expo-linear-gradient";
 import { brand, cardShadow, whiteCard } from "../../../components/brand";
 import { PressScale, Reveal } from "../../../components/motion";
 import { serverDate } from "../../../domain/serverTime";
+import { BoostTimeline, clock, useBoostSecondsLeft } from "../BoostTimeline";
 
 const COLUMN = 800;
 
 const FREE_FEATURES = [
-  { text: "10 likes per day", ok: true },
+  { text: "5 likes per day", ok: true },
   { text: "Chat free", ok: true },
   { text: "1 liker visible", ok: true },
   { text: "No age filter", ok: false },
@@ -102,12 +104,18 @@ export function PremiumScreen({
   accessToken,
   onBack,
   onVerify,
+  onFindPeople,
 }: {
   accessToken: string;
   onBack: () => void;
   /** Opens the selfie verification hub. */
   onVerify?: () => void;
+  /** Find People, where a Super Like is sent (hold the heart). */
+  onFindPeople?: () => void;
 }) {
+  // "Get more Boosts" scrolls down to the Boost packs.
+  const scrollRef = useRef<ScrollView>(null);
+  const [boostPacksY, setBoostPacksY] = useState(0);
   const [plans, setPlans] = useState<BillingPlan[]>([]);
   const [summary, setSummary] = useState<BillingSummary | null>(null);
   const [loading, setLoading] = useState(true);
@@ -483,6 +491,7 @@ export function PremiumScreen({
         </View>
 
         <ScrollView
+          ref={scrollRef}
           contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40 }}
           showsVerticalScrollIndicator={false}
         >
@@ -586,6 +595,15 @@ export function PremiumScreen({
                     summary={summary}
                     accessToken={accessToken}
                     onChanged={setSummary}
+                    onFindPeople={onFindPeople}
+                    onGetBoosts={
+                      boostPacks.length
+                        ? () => {
+                            setSelectedCode(boostPacks[0]?.code ?? null);
+                            scrollRef.current?.scrollTo({ y: Math.max(0, boostPacksY - 20), animated: true });
+                          }
+                        : undefined
+                    }
                   />
                 </Reveal>
 
@@ -626,6 +644,7 @@ export function PremiumScreen({
                 })}
 
                 {boostPacks.length > 0 && (
+                  <View onLayout={(e) => setBoostPacksY(e.nativeEvent.layout.y)}>
                   <PackGroup
                     title="Boost packs"
                     packs={boostPacks}
@@ -634,6 +653,7 @@ export function PremiumScreen({
                   >
                     {boostPacks.some((pack) => pack.code === selectedCode) && buyBlock}
                   </PackGroup>
+                  </View>
                 )}
 
                 {superlikePacks.length > 0 && (
@@ -1003,8 +1023,8 @@ function BlueTickNote({
       </Text>
       <Text style={{ fontFamily: fonts.body, color: palette.slate, fontSize: 13 }}>
         {summary.pro
-          ? "Pro is active. The blue tick appears the moment an admin approves your selfie."
-          : "You can buy Pro now and use every feature. The blue tick appears once an admin approves your selfie."}
+          ? "Pro is active. Verify your selfie: the blue tick appears within 24 hours of approval."
+          : "The blue tick comes with Pro. Verify your selfie too: it appears within 24 hours of approval."}
       </Text>
       {onVerify && (
         <PressScale
@@ -1092,29 +1112,90 @@ function BlueTickHero() {
  * in the app. Plus and Pro also hand out both every week, so the counts
  * here are the first place a member sees that allowance arrive.
  */
+/** One of the two credit buttons: the count, and a pill that says what a tap does. */
+function CreditTile({
+  icon,
+  value,
+  label,
+  action,
+  live,
+  disabled,
+  onPress,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  value: number;
+  label: string;
+  action: string;
+  live?: boolean;
+  disabled?: boolean;
+  onPress: () => void;
+}) {
+  const color = icon === "rocket" ? BOOST_COLOR : palette.crimson;
+  return (
+    <PressScale
+      accessibilityRole="button"
+      accessibilityLabel={`${value} ${label}. ${action}`}
+      disabled={disabled}
+      onPress={onPress}
+      containerStyle={{ flex: 1 }}
+      style={{
+        backgroundColor: brand.pillBg,
+        borderRadius: radius.md,
+        paddingVertical: 10,
+        paddingHorizontal: 10,
+        alignItems: "center",
+        gap: 6,
+      }}
+    >
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+        <Ionicons name={icon} size={16} color={color} />
+        <Text style={{ fontFamily: fonts.display, fontSize: 20, color: palette.ink }}>{value}</Text>
+        <Text style={{ fontFamily: fonts.body, fontSize: 12, color: palette.slate }}>{label}</Text>
+      </View>
+      <View
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 4,
+          paddingHorizontal: 10,
+          minHeight: 26,
+          borderRadius: 13,
+          backgroundColor: live ? "#16A34A" : disabled ? palette.paperSand : color,
+        }}
+      >
+        <Text style={{ fontFamily: fonts.bodyBold, fontSize: 12, color: !disabled || live ? "#FFFFFF" : palette.slate }}>{action}</Text>
+      </View>
+    </PressScale>
+  );
+}
+
+/** A boost lasts 30 minutes (BOOST_MINUTES on the server). */
+const BOOST_SECONDS = 30 * 60;
+const BOOST_COLOR = "#7C3AED";
+
 function CreditsCard({
   summary,
   accessToken,
   onChanged,
+  onFindPeople,
+  onGetBoosts,
 }: {
   summary: BillingSummary | null;
   accessToken: string;
   onChanged: (summary: BillingSummary) => void;
+  onFindPeople?: () => void;
+  /** No Boosts left: show the Boost packs. */
+  onGetBoosts?: () => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  // A running boost: its seconds left, for the clock and the line round the card.
+  const secondsLeft = useBoostSecondsLeft(summary?.boost?.active?.endsAt);
   if (!summary) return null;
   const boosts = summary.boost?.balance ?? 0;
   const superlikes = summary.superlikes ?? 0;
   const active = summary.boost?.active ?? null;
   if (!summary.premium && boosts === 0 && superlikes === 0 && !active) return null;
-
-  const until = active
-    ? serverDate(active.endsAt).toLocaleTimeString([], {
-        hour: "numeric",
-        minute: "2-digit",
-      })
-    : "";
 
   const boostNow = async () => {
     setBusy(true);
@@ -1131,83 +1212,64 @@ function CreditsCard({
   };
 
   return (
+    <View style={{ marginBottom: 16 }}>
+    <BoostTimeline secondsLeft={secondsLeft} totalSeconds={BOOST_SECONDS} color={BOOST_COLOR}>
     <View
       style={{
         ...whiteCard,
-        padding: 16,
-        marginBottom: 16,
-        gap: 12,
+        padding: 14,
+        gap: 10,
       }}
     >
-      <Text style={{ fontFamily: fonts.bodySemi, fontSize: 15, color: palette.ink }}>
-        Your Boosts and Super Likes
-      </Text>
-      <View style={{ flexDirection: "row", gap: 12 }}>
-        {[
-          { icon: "rocket-outline" as const, label: "Boosts", value: boosts },
-          { icon: "star" as const, label: "Super Likes", value: superlikes },
-        ].map((item) => (
-          <View
-            key={item.label}
-            style={{
-              flex: 1,
-              backgroundColor: brand.pillBg,
-              borderRadius: radius.md,
-              padding: 12,
-              alignItems: "center",
-            }}
-          >
-            <Ionicons name={item.icon} size={20} color={palette.crimson} />
-            <Text style={{ fontFamily: fonts.display, fontSize: 24, color: palette.ink }}>
-              {item.value}
-            </Text>
-            <Text style={{ fontFamily: fonts.body, fontSize: 12, color: palette.slate }}>
-              {item.label}
-            </Text>
-          </View>
-        ))}
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+        <Text style={{ fontFamily: fonts.bodySemi, fontSize: 15, color: palette.ink }}>
+          Boosts and Super Likes
+        </Text>
+        {secondsLeft > 0 && (
+          <Text style={{ fontFamily: fonts.bodyBold, fontSize: 14, color: BOOST_COLOR }}>{`⏱ ${clock(secondsLeft)}`}</Text>
+        )}
+      </View>
+      {/* Two buttons, each saying what a tap does. */}
+      <View style={{ flexDirection: "row", gap: 10 }}>
+        <CreditTile
+          icon="rocket"
+          value={boosts}
+          label="Boosts"
+          action={active ? "Live now" : busy ? "Starting..." : boosts > 0 ? "Boost now" : onGetBoosts ? "Get more" : "None left"}
+          live={!!active}
+          disabled={!!active || busy || (boosts === 0 && !onGetBoosts)}
+          onPress={() => {
+            if (boosts === 0) {
+              onGetBoosts?.();
+              return;
+            }
+            Alert.alert("Boost your profile?", "For 30 minutes you are shown first on Home and Find People.", [
+              { text: "Not now", style: "cancel" },
+              { text: "Boost me", onPress: () => void boostNow() },
+            ]);
+          }}
+        />
+        <CreditTile
+          icon="star"
+          value={superlikes}
+          label="Super Likes"
+          action={superlikes > 0 ? "Send one" : "None left"}
+          disabled={superlikes === 0 || !onFindPeople}
+          onPress={() => onFindPeople?.()}
+        />
       </View>
       {summary.premium && (
-        <Text style={{ fontFamily: fonts.body, fontSize: 12, color: palette.slate }}>
-          {summary.pro ? "Pro adds 3 Boosts and 5 Super Likes" : "Plus adds 1 Boost and 2 Super Likes"}{" "}
-          every Monday. Unused ones carry over.
+        <Text style={{ fontFamily: fonts.body, fontSize: 11.5, color: palette.slate, textAlign: "center" }}>
+          {summary.pro ? "Pro: 3 Boosts, 5 Super Likes every Monday" : "Plus: 1 Boost, 2 Super Likes every Monday"}
         </Text>
-      )}
-      {active ? (
-        <Text style={{ fontFamily: fonts.bodySemi, fontSize: 14, color: palette.emerald }}>
-          Boost live until {until}
-        </Text>
-      ) : (
-        <PressScale
-          accessibilityRole="button"
-          accessibilityLabel="Start a boost now"
-          disabled={busy || boosts === 0}
-          onPress={() => void boostNow()}
-          style={{
-            alignItems: "center",
-            justifyContent: "center",
-            flexDirection: "row",
-            gap: 8,
-            // No boosts left: a quiet sand button with readable slate text.
-            backgroundColor: boosts > 0 ? palette.crimson : palette.paperSand,
-            borderRadius: radius.pill,
-            minHeight: 46,
-          }}
-        >
-          {busy && <ActivityIndicator color="#FFFFFF" size="small" />}
-          {!busy && boosts > 0 && <Ionicons name="rocket" size={16} color="#FFFFFF" />}
-          <Text
-            style={{ fontFamily: fonts.bodySemi, fontSize: 14, color: boosts > 0 ? "#FFFFFF" : palette.slate }}
-          >
-            {boosts > 0 ? "Boost me now - top of Home and Find People" : "No boosts left"}
-          </Text>
-        </PressScale>
       )}
       {!!message && (
         <Text style={{ fontFamily: fonts.body, fontSize: 13, color: palette.ink }}>
           {message}
         </Text>
       )}
+    </View>
+    </BoostTimeline>
     </View>
   );
 }

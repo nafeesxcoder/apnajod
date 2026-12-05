@@ -11,8 +11,7 @@ server.listen(env.port, env.host, () => {
   // "Your turn" pushes for unanswered chats. Started here, not in app.js,
   // so tests that load the app never start a timer.
   require('./services/replyReminderService').start();
-  // The 9 PM "Aaj ke 5 are here" push.
-  require('./services/dailyPicksService').start();
+  // No 9 PM "Aaj ke 5 are here" push: today's picks are no longer on Home.
   // Accounts deleted more than 30 days ago are removed for good.
   require('./jobs/cleanupDeletedUsers').start();
   // Stories: deleted (row and photo) once their 24 hours are up.

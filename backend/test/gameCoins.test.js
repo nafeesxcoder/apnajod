@@ -35,7 +35,7 @@ test("the store has free and locked things of every kind, with unique keys", () 
     assert.ok(items.some((i) => i.price === 0), `${kind} has a free one`);
     assert.ok(items.some((i) => i.price > 0), `${kind} has one to unlock`);
   }
-  assert.equal(coins.CATALOG.filter((i) => i.kind === "theme").length, 6);
+  assert.equal(coins.CATALOG.filter((i) => i.kind === "theme").length, 7);
   assert.equal(coins.CATALOG.filter((i) => i.kind === "sound").length, 7);
 });
 

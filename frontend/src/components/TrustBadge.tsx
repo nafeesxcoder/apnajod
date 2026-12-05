@@ -27,8 +27,9 @@ export function TrustBadge({
   size?: number;
   style?: StyleProp<ViewStyle>;
 }) {
-  if (!verified) return null;
-  const tick = blueTick === true;
+  // Only the blue tick is shown: a verified selfie alone gets no tick. The blue one needs Pro too.
+  if (!verified || blueTick !== true) return null;
+  const tick = true;
   const color = tick ? BLUE_TICK : REAL_GREEN;
   return (
     <View

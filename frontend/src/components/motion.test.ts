@@ -20,10 +20,8 @@ describe('Navy x Crimson look and motion', () => {
 
   it('Home cards arrive one after another and use the shared look', () => {
     const home = read('src/features/discovery/screens/HomeScreen.tsx');
-    const delays = [...home.matchAll(/<Reveal delay=\{(\d+)\}/g)].map((m) => Number(m[1]));
-    expect(delays.length).toBeGreaterThanOrEqual(1);
-    expect([...delays].sort((a, b) => a - b)).toEqual(delays);
-    expect(read('src/features/discovery/components/DailyQuestionPopup.tsx')).toContain('<BlurView');
+    // Home has no boosted row any more: boosted members show on Find People only.
+    expect(home).not.toContain('BoostedRow');
     expect(read('src/features/discovery/components/DailyPicksRow.tsx')).toContain('<SpinRing');
   });
 

@@ -183,9 +183,10 @@ test("the age range is the paid part of the filters once PREMIUM_AGE_FILTER is o
   assert.match(free, /p\.gender = \?/, "gender applies to everyone");
   assert.ok(!/p\.age BETWEEN/.test(free), "a free member gets no age range");
   assert.match(paid, /p\.age BETWEEN \? AND \?/, "premium gets the range");
-  // Before checkout is live, everyone's range counts.
+  // PREMIUM_AGE_FILTER=0 gives everyone the range again.
+  process.env.PREMIUM_AGE_FILTER = "0";
+  assert.match(await run(false), /p\.age BETWEEN \? AND \?/, "everyone gets the range with the gate off");
   delete process.env.PREMIUM_AGE_FILTER;
-  assert.match(await run(false), /p\.age BETWEEN \? AND \?/, "everyone gets the range while payments are closed");
 });
 
 test("nothing is locked while the likers gate is off", async () => {

@@ -32,16 +32,11 @@ describe('Sparks and Super Likes', () => {
 });
 
 describe('the Daily Question', () => {
-  it('opens as a glass popup on Home for signed-in members and refreshes the Spark count after a reward', () => {
+  it('no longer pops up on Home (removed: members found the daily quiz annoying)', () => {
     const home = read('src/features/discovery/screens/HomeScreen.tsx');
-    expect(home).toContain('<DailyQuestionPopup');
+    expect(home).not.toContain('<DailyQuestionPopup');
     expect(home).not.toContain('<DailyQuestionCard');
-    expect(read('src/app/MilaanApp.tsx')).toContain('onSparkRewarded={() => void refreshSparkWallet()}');
-  });
-
-  it('never breaks Home when the question cannot load', () => {
-    const popup = compact(read('src/features/discovery/components/DailyQuestionPopup.tsx'));
-    expect(popup).toContain('if(!accessToken||!today?.question)returnnull;');
+    expect(read('src/app/MilaanApp.tsx')).not.toContain('onSparkRewarded=');
   });
 
   it('can be managed from the admin panel', () => {
@@ -76,7 +71,7 @@ describe('Boosts and Super Likes on Premium', () => {
   });
 
   it('shows the weekly allowance the plan promises', () => {
-    expect(premium).toContain('Plus adds 1 Boost and 2 Super Likes');
-    expect(premium).toContain('Pro adds 3 Boosts and 5 Super Likes');
+    expect(premium).toContain('Plus: 1 Boost, 2 Super Likes every Monday');
+    expect(premium).toContain('Pro: 3 Boosts, 5 Super Likes every Monday');
   });
 });

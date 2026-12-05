@@ -191,8 +191,11 @@ export function LudoStore({ visible, accessToken, onClose, startTab = "theme" }:
     if (kind === "sound") ludoSound.preview(look);
   };
 
-  const unlocked = new Set(wallet?.unlocked ?? []);
-  const items = (wallet?.catalog ?? []).filter((item) => item.kind === tab);
+  // Until the server lists the Pop board, it is shown here as a free one (the server keeps the rest).
+  const serverKeys = new Set((wallet?.catalog ?? []).map((item) => item.key));
+  const popLocal: StoreItem[] = serverKeys.has("theme.pop") ? [] : [{ key: "theme.pop", kind: "theme", name: "Pop", price: 0 }];
+  const unlocked = new Set([...(wallet?.unlocked ?? []), ...popLocal.map((item) => item.key)]);
+  const items = [...popLocal, ...(wallet?.catalog ?? [])].filter((item) => item.kind === tab);
   const progress = wallet && wallet.nextAt ? Math.min(1, (wallet.xp - wallet.levelFrom) / (wallet.nextAt - wallet.levelFrom)) : 1;
 
   return (

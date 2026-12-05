@@ -24,6 +24,8 @@ export type BoardTheme = {
 };
 
 export const BOARD_THEMES: Record<string, BoardTheme> = {
+  // Bright and colourful: the default. Dark text on a light room, so everything reads.
+  pop: { name: "Pop", bg: ["#FFE3F1", "#FFD0E6", "#FFF1C9"], frame: ["#FFFFFF", "#FF6FA8", "#E0437F"], cell: "#FFFFFF", line: "rgba(120,30,80,0.18)", star: "#FF6FA8", center: "#FFC93C", text: "#2B1036", textSoft: "#6B2E5C", glass: "rgba(255,255,255,0.78)", glassBorder: "rgba(224,67,127,0.35)", centerMark: "🎉" },
   royal: { name: "Royal Night", bg: ["#8A1A47", "#5C0F2E", "#2A0814"], frame: ["#FFE9A3", "#F6C445", "#C48A12"], cell: "#FFF8EB", line: "rgba(60,40,20,0.14)", star: "#C48A12", center: "#F6C445", text: "#FFFFFF", textSoft: "#F2B6CF", glass: "rgba(255,255,255,0.13)", glassBorder: "rgba(255,255,255,0.26)" },
   classic: { name: "Classic", bg: ["#E8EEF7", "#D7E1EF", "#C3D0E3"], frame: ["#FFFFFF", "#CBD5E1", "#94A3B8"], cell: "#FFFFFF", line: "rgba(15,23,42,0.16)", star: "#64748B", center: "#94A3B8", text: "#0F172A", textSoft: "#475569", glass: "rgba(255,255,255,0.86)", glassBorder: "rgba(15,23,42,0.22)" },
   wood: { name: "Wooden", bg: ["#5B3A1E", "#3E2612", "#24150A"], frame: ["#C98B4E", "#9A5E2B", "#6B3C17"], cell: "#F3E1C2", line: "rgba(90,50,20,0.25)", star: "#9A5E2B", center: "#C98B4E", text: "#FFF7EC", textSoft: "#E8CFAE", glass: "rgba(255,240,220,0.14)", glassBorder: "rgba(255,230,200,0.3)" },
@@ -52,7 +54,7 @@ export const TOKEN_STYLES: Record<string, TokenStyle> = {
 export const SOUND_PACKS = ["classic", "wood", "marble", "arcade", "soft", "bubbles", "dhol"] as const;
 
 export type LudoPrefs = { theme: string; sound: string; dice: string; token: string; speed: "normal" | "fast"; vibrate: boolean };
-export const DEFAULT_PREFS: LudoPrefs = { theme: "royal", sound: "classic", dice: "classic", token: "glossy", speed: "normal", vibrate: true };
+export const DEFAULT_PREFS: LudoPrefs = { theme: "pop", sound: "classic", dice: "classic", token: "glossy", speed: "normal", vibrate: true };
 
 /** Settings read from the phone, with anything unknown put back to the default. */
 export function cleanPrefs(raw: unknown): LudoPrefs {

@@ -123,14 +123,15 @@ test("a subscription plan grants time and a consumable grants credits", async ()
   assert.ok(sqls.some((e) => /INSERT INTO credit_balances/.test(e.sql)));
 });
 
-test("the like gate is off until there is a way to pay", () => {
-  // A member stopped at a price they cannot settle is worse than no gate.
-  // The gate is built and tested; FREE_DAILY_LIKES turns it on.
+test("the free plan: 5 likes a day and one liker in full, now that Play billing is live", () => {
+  // Plus and Pro lift both; the env still overrides (0 means no limit).
   const limits = require("../src/config/billing");
   delete process.env.FREE_DAILY_LIKES;
   delete process.env.FREE_VISIBLE_LIKERS;
-  assert.equal(limits.freeDailyLikes(), 0, "no daily limit by default");
-  assert.equal(limits.freeVisibleLikers(), 0, "no locked likers by default");
+  delete process.env.PREMIUM_AGE_FILTER;
+  assert.equal(limits.freeDailyLikes(), 5, "five likes a day by default");
+  assert.equal(limits.freeVisibleLikers(), 1, "one liker shown in full by default");
+  assert.equal(limits.premiumAgeFilter(), true, "the age range is a Plus filter by default");
 });
 
 test("zero means unlimited rather than zero likes", async () => {

@@ -19,6 +19,7 @@ function fail(status, message) {
 /** Everything in the store. Price 0 is free for everyone. */
 const CATALOG = [
   // Boards
+  { key: "theme.pop", kind: "theme", name: "Pop", price: 0 },
   { key: "theme.royal", kind: "theme", name: "Royal Night", price: 0 },
   { key: "theme.classic", kind: "theme", name: "Classic", price: 0 },
   { key: "theme.wood", kind: "theme", name: "Wooden", price: 300 },

@@ -4,20 +4,20 @@ import android.app.ActivityManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
-import android.app.PendingIntent
 import android.content.Context
-import android.content.Intent
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import com.google.firebase.messaging.RemoteMessage
 import org.json.JSONObject
 import expo.modules.callringer.CallRingService
+import expo.modules.callringer.CallScreenLock
 import expo.modules.callringer.Ringer
 import expo.modules.notifications.service.ExpoFirebaseMessagingService
 
 /**
  * An incoming call push, with the app closed: rings the phone's own ringtone and
- * shows the call (full screen when the phone allows it), like WhatsApp. Every other
+ * shows the call; tapping it (or the full screen, when the phone allows it) opens
+ * the app on its own call screen, like WhatsApp. Every other
  * message is handed to Expo as before.
  */
 class CallMessagingService : ExpoFirebaseMessagingService() {
@@ -75,20 +75,8 @@ class CallMessagingService : ExpoFirebaseMessagingService() {
       manager.createNotificationChannel(channel)
     }
 
-    val callIntent = Intent(this, IncomingCallActivity::class.java).apply {
-      putExtra(IncomingCallActivity.EXTRA_CALL_ID, data["callId"] ?: "")
-      putExtra(IncomingCallActivity.EXTRA_CALLER_ID, data["callerId"] ?: "")
-      putExtra(IncomingCallActivity.EXTRA_CALLER_NAME, data["callerName"] ?: "Someone")
-      putExtra(IncomingCallActivity.EXTRA_MODE, data["mode"] ?: "audio")
-      putExtra(IncomingCallActivity.EXTRA_RINGTONE, data["ringtone"] ?: "soft_bell")
-      addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_HISTORY)
-    }
-    val pending = PendingIntent.getActivity(
-      this,
-      0,
-      callIntent,
-      PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-    )
+    // Opens the app on its own call screen, where the call is answered or turned down.
+    val pending = CallScreenLock.openApp(this, data, "ring", 0)
 
     val video = data["mode"] == "video"
     val notification = NotificationCompat.Builder(this, CHANNEL)
@@ -102,6 +90,8 @@ class CallMessagingService : ExpoFirebaseMessagingService() {
       .setSilent(true)
       .setFullScreenIntent(pending, true)
       .setContentIntent(pending)
+      .addAction(0, "Decline", CallScreenLock.openApp(this, data, "decline", 1))
+      .addAction(0, "Accept", CallScreenLock.openApp(this, data, "accept", 2))
       .build()
     manager.notify(NOTIFICATION_ID, notification)
   }

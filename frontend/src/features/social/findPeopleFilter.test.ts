@@ -6,20 +6,20 @@ const screen = readFileSync(join(__dirname, "screens", "FindPeopleScreen.tsx"), 
 const api = readFileSync(join(__dirname, "..", "..", "api", "profileApi.ts"), "utf8");
 const app = readFileSync(join(__dirname, "..", "..", "app", "MilaanApp.tsx"), "utf8");
 
-describe("Find people filter chips", () => {
-  it("asks the server for active or new members", () => {
-    expect(api).toContain("&filter=${filter}");
-    expect(app).toContain("profileApi.discoverMatches(accessToken, 50, filter)");
-    expect(screen).toContain("load(filter)");
+describe("Find People: no filter chips; the deck comes from the server with boosted members first", () => {
+  it("has no All / Active now / New chips any more", () => {
+    expect(screen).not.toContain("FILTERS");
+    expect(screen).not.toContain("onLoadFiltered");
   });
 
-  it("shows the filtered list for Active now and New, the deck for All", () => {
-    expect(screen).toContain('const shownUsers = filter === "all" ? discoverUsers : filtered;');
-    expect(screen).toContain("visibleUsers.map((user, index) => (");
+  it("asks the server for the deck with boosted members first, and refreshes it while open", () => {
+    expect(api).toContain("&boost=first");
+    expect(app).toContain(".discoverMatches(accessToken, 50, \"all\", true)");
+    expect(app).toContain("const timer = setInterval(load, 30_000);");
   });
 
-  it("has an empty message for each chip", () => {
-    expect(screen).toContain("Nobody is online right now");
-    expect(screen).toContain("No new members in the last 7 days");
+  it("says who is boosted above the card, or that the picks are for you", () => {
+    expect(screen).toContain("sabse pehle dikh rahe hain");
+    expect(screen).toContain("Aapke liye chune gaye log");
   });
 });

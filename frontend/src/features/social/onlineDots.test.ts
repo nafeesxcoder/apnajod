@@ -16,8 +16,8 @@ describe("green dot on the other member lists", () => {
   });
 
   it("Find People, daily picks and the Ludo room show the dot", () => {
-    expect(findPeople).toContain("useOnlineIds(accessToken, shownUsers.map((u) => u.userId))");
-    expect(findPeople).toContain("online[user.userId] && <OnlineDot");
+    expect(findPeople).toContain("useOnlineIds(accessToken, deckUsers.map((u) => u.userId))");
+    expect(findPeople).toContain("online={online}");
     expect(picks).toContain("useOnlineIds(accessToken, data?.picks.map((p) => p.id) ?? [])");
     expect(picks).toContain("online[pick.id] && <OnlineDot");
     expect(ludo).toContain("useOnlineIds(accessToken, game?.members.map((m) => m.userId) ?? [])");

@@ -124,7 +124,23 @@ export function PostCard({
   const longCaption = (post.caption || "").length > 120;
 
   return (
-    <View style={{ width: "100%", maxWidth: 600, alignSelf: "center", backgroundColor: palette.paper, paddingBottom: 14 }}>
+    <View
+      style={{
+        maxWidth: 600,
+        alignSelf: "stretch",
+        marginHorizontal: 4,
+        marginBottom: 14,
+        borderRadius: 24,
+        overflow: "hidden",
+        backgroundColor: "#FFFFFF",
+        paddingBottom: 14,
+        shadowColor: "#1E1B4B",
+        shadowOpacity: 0.08,
+        shadowRadius: 16,
+        shadowOffset: { width: 0, height: 6 },
+        elevation: 3,
+      }}
+    >
       {/* Header */}
       <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 12, paddingVertical: 8, gap: 10 }}>
         {author ? (

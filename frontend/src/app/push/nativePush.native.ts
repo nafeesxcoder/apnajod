@@ -8,6 +8,7 @@ import { pushApi } from "../../api/pushApi";
 import { ringtone } from "../../features/chat/ringtones/ringtone";
 import { RINGTONES } from "../../features/chat/ringtones/ringtoneList";
 import { showIncomingCall } from "../../features/chat/incomingCallBus";
+import { callRinger } from "../../../modules/call-ringer";
 import type { ChatMessage } from "../../storage";
 import { pushTarget, type PushTargets } from "./pushTarget";
 
@@ -26,8 +27,8 @@ Notifications.setNotificationHandler({
 let savedToken: string | null = null;
 
 /**
- * The full-screen call screen opens the app with the choice made there:
- * apnajoda://incoming-call?action=accept|decline&callId=...&callerId=...&callerName=...&mode=...
+ * The call notification (or the full screen) opens the app on the call:
+ * apnajoda://incoming-call?action=ring|accept|decline&callId=...&callerId=...&callerName=...&mode=...
  */
 function parseCallUrl(url: string | null): { action: string; callId: string; callerId: string; callerName: string; mode: string } | null {
   if (!url) return null;
@@ -65,21 +66,24 @@ export function startNativePush(accessToken: string, targets: PushTargets): () =
   const unsubscribeRingtone = ringtone.subscribe(() => {
     if (savedToken) void pushApi.saveDeviceToken(accessToken, savedToken, Platform.OS, ringtoneForCalls()).catch(() => undefined);
   });
-  // The full-screen call screen: Accept opens the call, Decline turns it down (the app opens with the choice).
+  // The call notification opens the app on its own call screen: tapping it (or the full
+  // screen) shows the call here, Accept picks it up at once, Decline turns it down.
   const onCallUrl = (url: string | null) => {
     const call = parseCallUrl(url);
     if (!call || !call.callId) return;
-    if (call.action === "accept") {
-      showIncomingCall({
-        callId: call.callId,
-        callerId: call.callerId,
-        callerName: call.callerName,
-        mode: call.mode === "video" ? "video" : "audio",
-        autoAccept: true,
-      });
-    } else if (call.action === "decline") {
+    if (call.action === "decline") {
+      callRinger?.stopRing();
+      callRinger?.releaseLockScreen?.();
       void callApi.respond(accessToken, call.callId, false).catch(() => undefined);
+      return;
     }
+    showIncomingCall({
+      callId: call.callId,
+      callerId: call.callerId,
+      callerName: call.callerName,
+      mode: call.mode === "video" ? "video" : "audio",
+      autoAccept: call.action === "accept",
+    });
   };
   const linkSub = Linking.addEventListener("url", ({ url }) => onCallUrl(url));
   void Linking.getInitialURL().then(onCallUrl).catch(() => undefined);

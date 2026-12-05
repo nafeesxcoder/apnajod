@@ -127,6 +127,11 @@ export function IncomingCallHost({ accessToken }: { accessToken: string }) {
 
   useEffect(() => {
     if (!incomingId || busy) return;
+    // Accept chosen on the notification: picked up at once, no ringing.
+    if (autoAcceptRef.current) {
+      callRinger?.stopRing();
+      return;
+    }
     // The phone app: the phone's own ringtone and ring volume, vibrate or silent as the phone is set (like WhatsApp).
     if (callRinger) {
       callRinger.startRing();
@@ -143,6 +148,11 @@ export function IncomingCallHost({ accessToken }: { accessToken: string }) {
       if (Platform.OS === "web" && typeof navigator !== "undefined" && navigator.vibrate) navigator.vibrate(0);
       else if (Platform.OS !== "web") Vibration.cancel();
     };
+  }, [incomingId, busy]);
+
+  // A call that opened the app over the lock screen: once it is over, the lock screen is back.
+  useEffect(() => {
+    if (!incomingId && !busy) callRinger?.releaseLockScreen?.();
   }, [incomingId, busy]);
 
   useEffect(() => {

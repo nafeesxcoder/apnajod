@@ -178,8 +178,8 @@ describe("Ludo invites in chat", () => {
 });
 
 describe("Ludo settings, store and the daily spin", () => {
-  it("has six boards, seven sound packs, five dice and four tokens", () => {
-    expect(Object.keys(BOARD_THEMES)).toHaveLength(6);
+  it("has seven boards, seven sound packs, five dice and four tokens", () => {
+    expect(Object.keys(BOARD_THEMES)).toHaveLength(7);
     expect(SOUND_PACKS).toHaveLength(7);
     expect(Object.keys(DICE_SKINS)).toHaveLength(5);
     expect(Object.keys(TOKEN_STYLES)).toHaveLength(4);
@@ -188,7 +188,7 @@ describe("Ludo settings, store and the daily spin", () => {
   it("matches the server's store: every board, sound, dice and token key has a look", () => {
     const server = read("../backend/src/services/coinService.js");
     const keys = [...server.matchAll(/key: "(theme|sound|dice|token)\.([a-z]+)"/g)].map((m) => [m[1] ?? "", m[2] ?? ""] as const);
-    expect(keys.length).toBe(22);
+    expect(keys.length).toBe(23);
     for (const [kind, look] of keys) {
       const table = { theme: BOARD_THEMES, dice: DICE_SKINS, token: TOKEN_STYLES } as Record<string, Record<string, unknown>>;
       if (kind === "sound") expect(SOUND_PACKS).toContain(look);
@@ -199,7 +199,7 @@ describe("Ludo settings, store and the daily spin", () => {
   it("keeps settings sane, and only uses what you have unlocked", () => {
     expect(cleanPrefs({ theme: "lava", sound: "dhol", speed: "warp", vibrate: false })).toEqual({ ...DEFAULT_PREFS, sound: "dhol", vibrate: false });
     const free = ["theme.royal", "sound.classic", "dice.classic", "token.glossy"];
-    expect(allowedPrefs({ ...DEFAULT_PREFS, theme: "diwali", dice: "gold" }, free)).toMatchObject({ theme: "royal", dice: "classic" });
+    expect(allowedPrefs({ ...DEFAULT_PREFS, theme: "diwali", dice: "gold" }, free)).toMatchObject({ theme: "pop", dice: "classic" });
     expect(allowedPrefs({ ...DEFAULT_PREFS, theme: "diwali" }, [...free, "theme.diwali"]).theme).toBe("diwali");
     expect(splitKey("dice.galaxy")).toEqual({ kind: "dice", look: "galaxy" });
     expect(stepMs("fast")).toBeLessThan(stepMs("normal"));

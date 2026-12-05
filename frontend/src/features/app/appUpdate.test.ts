@@ -47,3 +47,17 @@ describe("Google Play's in-app updates", () => {
     expect(prompt).toContain('return require("expo-in-app-updates") as PlayUpdates;');
   });
 });
+
+describe("the update popup looks like an app update and says what is new", () => {
+  const prompt = readFileSync(join(__dirname, "AppUpdatePrompt.tsx"), "utf8").replace(/\r\n/g, "\n");
+  it("shows the app's own round icon with a download badge", () => {
+    expect(prompt).toContain('require("../../../assets/icon-192.png")');
+    expect(prompt).toContain("style={{ width: 90, height: 90, borderRadius: 45 }}");
+    expect(prompt).toContain('{required ? "Update required" : "Update Apnajoda"}');
+  });
+  it("lists What's new from the server, with a built-in list when it sends none", () => {
+    expect(prompt).toContain("const notes = update.notes?.length ? update.notes : DEFAULT_NOTES;");
+    expect(prompt).toContain("notes: server?.notes ?? [],");
+    expect(read("../../api/appUpdateApi.ts")).toContain("notes: readNotes(data.notes)");
+  });
+});

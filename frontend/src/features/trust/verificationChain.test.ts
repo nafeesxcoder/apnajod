@@ -124,9 +124,9 @@ describe('the blue tick', () => {
   const badge = compact(read('src/components/TrustBadge.tsx'));
   const premium = read('src/features/premium/screens/PremiumScreen.tsx');
 
-  it('never draws for someone who is not verified, even if paid', () => {
-    // Paying alone must not buy "this person is real".
-    expect(badge).toContain('if(!verified)returnnull;');
+  it('draws only the blue tick: nothing for a selfie alone, nothing for paying without a selfie', () => {
+    // A verified selfie alone shows no tick; the blue tick needs the selfie AND Pro.
+    expect(badge).toContain('if(!verified||blueTick!==true)returnnull;');
   });
 
   it('is offered with the selfie requirement stated before paying', () => {

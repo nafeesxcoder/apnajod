@@ -15,6 +15,7 @@ import { whiteCard } from "../../../components/brand";
 import { GlowPulse, PressScale, Reveal } from "../../../components/motion";
 import type { MatchFilters } from "../../../storage";
 import { openKundliEditor } from "../../kundli/kundliStore";
+import { usePlan } from "../../premium/usePlan";
 
 const MAX_WIDTH = 720;
 const SIDE_PADDING = 16;
@@ -229,7 +230,13 @@ export function DiscoveryCenterScreen({
   filters,
   onFiltersChange,
   onBack,
+  accessToken,
+  onPlans,
 }: {
+  /** To know the plan: the age range works with Plus or Pro. */
+  accessToken?: string | null;
+  /** The plans screen, to unlock the age filter. */
+  onPlans?: () => void;
   filters: MatchFilters;
   onFiltersChange: (filters: MatchFilters) => void;
   signals: any[];
@@ -240,6 +247,8 @@ export function DiscoveryCenterScreen({
   onClear: () => void;
   onBack: () => void;
 }) {
+  const plan = usePlan(accessToken);
+  const ageLocked = !!plan && !plan.premium;
   const [cityInput, setCityInput] = useState("");
   const [showSuggestions, setShowSuggestions] = useState(false);
 
@@ -379,6 +388,28 @@ export function DiscoveryCenterScreen({
                 title="Age range"
                 subtitle="Choose your preferred age"
               />
+              {ageLocked && (
+                <PressScale
+                  accessibilityRole="button"
+                  accessibilityLabel="Age filter works with Plus. Unlock"
+                  onPress={onPlans}
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 8,
+                    padding: 10,
+                    marginBottom: 10,
+                    borderRadius: 14,
+                    backgroundColor: palette.crimsonTint,
+                  }}
+                >
+                  <Ionicons name="lock-closed" size={15} color={palette.crimson} />
+                  <Text style={{ flex: 1, fontFamily: fonts.bodySemi, fontSize: 12.5, color: palette.ink }}>
+                    The age filter works with Plus. Free shows every age.
+                  </Text>
+                  <Text style={{ fontFamily: fonts.bodyBold, fontSize: 12.5, color: palette.crimson }}>Unlock</Text>
+                </PressScale>
+              )}
               <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
                 {AGE_OPTIONS.map((option) => (
                   <Chip

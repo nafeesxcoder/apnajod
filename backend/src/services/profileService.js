@@ -419,7 +419,7 @@ const DISCOVER_FILTERS = {
   },
 };
 
-async function findMatches(userId, limit = 20, filter = "all") {
+async function findMatches(userId, limit = 20, filter = "all", options = {}) {
   const [myPrefs] = await query(
     "SELECT * FROM matching_preferences WHERE user_id = ?",
     [userId],
@@ -517,12 +517,16 @@ async function findMatches(userId, limit = 20, filter = "all") {
     candidates.splice(0, candidates.length, ...[...fits, ...unknown].slice(0, Number(limit)));
   }
 
-  // Boosted members get a few spaced places in the deck; the rest is as before.
-  const boosted = await boostedCandidates(userId, DECK_BOOST_CAP * 2, "decided");
-  for (const b of boosted) {
-    b.gun = kundliService.gunBadge(me, b);
+  // Find People (boostFirst): the boosted members come first, the one whose boost
+  // started earliest at the top. Home has no boosted members in its deck.
+  let deck = candidates;
+  if (options.boostFirst) {
+    const boosted = await boostedCandidates(userId, 50, "decided", "started");
+    for (const b of boosted) {
+      b.gun = kundliService.gunBadge(me, b);
+    }
+    deck = putBoostedFirst(candidates, boosted, Number(limit));
   }
-  const deck = mixInBoosted(candidates, boosted, Number(limit));
   if (!deck.length) return [];
   return toMatches(deck);
 }
@@ -614,20 +618,18 @@ async function toMatches(candidates) {
   });
 }
 
-/** How many boosted members the deck may show: a few spaced places, never the whole deck. */
-const DECK_BOOST_CAP = 5;
 /** Boosted members in the Home row. */
-const HOME_BOOST_ROW = 10;
 
 /**
  * Members whose boost is running right now, shaped like the deck's rows. A
  * fresh random sample each time, so the same few never take every place, and
  * the Home row rotates. `exclude` is "passed" (the Home row: a recent pass is
  * hidden, a liked member still shows) or "decided" (the deck: liked and passed
- * are hidden). Blocks either way, deleted, deactivated and under-18 accounts,
- * and yourself never show.
+ * are hidden). `order` is "random", or "started" (the earliest boost first, so
+ * the Find People top is the member who boosted first). Blocks either way,
+ * deleted, deactivated and under-18 accounts, and yourself never show.
  */
-async function boostedCandidates(userId, limit, exclude = "passed") {
+async function boostedCandidates(userId, limit, exclude = "passed", order = "random") {
   const decisionSql =
     exclude === "decided"
       ? `AND u.id NOT IN (SELECT target_id FROM match_decisions
@@ -647,7 +649,7 @@ async function boostedCandidates(userId, limit, exclude = "passed") {
        0 AS off_preference,
        0 AS fits_filters
      FROM users u
-     JOIN (SELECT user_id FROM boosts WHERE ends_at > UTC_TIMESTAMP(6) GROUP BY user_id) lb ON lb.user_id = u.id
+     JOIN (SELECT user_id, MIN(ends_at) AS ends_at FROM boosts WHERE ends_at > UTC_TIMESTAMP(6) GROUP BY user_id) lb ON lb.user_id = u.id
      LEFT JOIN profiles p ON p.user_id = u.id
      WHERE u.id != ?
        AND u.deleted_at IS NULL
@@ -656,44 +658,19 @@ async function boostedCandidates(userId, limit, exclude = "passed") {
        AND u.id NOT IN (SELECT blocked_id FROM blocks WHERE blocker_id = ?)
        AND u.id NOT IN (SELECT blocker_id FROM blocks WHERE blocked_id = ?)
        ${decisionSql}
-     ORDER BY RAND()
+     ORDER BY ${order === "started" ? "lb.ends_at ASC" : "RAND()"}
      LIMIT ${Math.max(1, Math.min(50, Number(limit) || 10))}`,
     [userId, userId, userId, userId],
   );
 }
 
 /**
- * The deck: the normal candidates in their order, with up to DECK_BOOST_CAP
- * boosted members set in every fourth place (from the third), so boosted
- * members are seen without taking over. A boosted member never appears twice.
+ * Find People's deck: the boosted members first (in the order given, the earliest
+ * boost first), then the rest in their order. A boosted member never appears twice.
  */
-function mixInBoosted(normal, boosted, limit) {
-  const capped = boosted.slice(0, DECK_BOOST_CAP);
-  const boostedIds = new Set(capped.map((b) => b.user_id));
-  const rest = normal.filter((c) => !boostedIds.has(c.user_id));
-  const out = [];
-  let b = 0;
-  let r = 0;
-  while (out.length < limit && (b < capped.length || r < rest.length)) {
-    const boostSlot = out.length % 4 === 2 && b < capped.length;
-    if (boostSlot || r >= rest.length) out.push(capped[b++]);
-    else out.push(rest[r++]);
-  }
-  return out;
-}
-
-/**
- * The members whose boost is running right now, for the Home row (a random
- * sample of up to HOME_BOOST_ROW, so the row rotates).
- */
-async function findBoostedMembers(userId, limit = HOME_BOOST_ROW) {
-  const [me] = await query("SELECT rashi, nakshatra, gender FROM profiles WHERE user_id = ?", [userId]);
-  const candidates = await boostedCandidates(userId, limit, "passed");
-  if (!candidates.length) return [];
-  for (const candidate of candidates) {
-    candidate.gun = kundliService.gunBadge(me, candidate);
-  }
-  return toMatches(candidates);
+function putBoostedFirst(normal, boosted, limit) {
+  const boostedIds = new Set(boosted.map((b) => b.user_id));
+  return [...boosted, ...normal.filter((c) => !boostedIds.has(c.user_id))].slice(0, limit);
 }
 
 /**
@@ -816,9 +793,7 @@ module.exports = {
   setExperienceMode,
   markOnboardingComplete,
   findMatches,
-  findBoostedMembers,
-  mixInBoosted,
-  DECK_BOOST_CAP,
+  putBoostedFirst,
   saveKundli,
   kundliWith,
 };

@@ -44,3 +44,19 @@ test("a phone on an older build than app.json says is offered the update", () =>
   assert.equal(updateFor(11, 11).update, "none");
   assert.equal(updateFor(12, 11).update, "none");
 });
+
+test("the update popup gets the release's What's new lines from the server", () => {
+  const { updateFor, whatsNew } = require("../src/services/appUpdate");
+  const notes = updateFor(5, 13).notes;
+  assert.ok(notes.length >= 1 && notes.length <= 6);
+  for (const note of notes) {
+    assert.equal(typeof note.icon, "string");
+    assert.ok(note.title.length > 0);
+  }
+  // Nothing to update: no list.
+  assert.deepEqual(updateFor(13, 13).notes, []);
+  // Bad lines are skipped, a broken file gives none, at most twelve.
+  assert.deepEqual(whatsNew(() => '[{"title":"A"},{"text":"no title"},null]'), [{ icon: "sparkles", title: "A", text: "" }]);
+  assert.deepEqual(whatsNew(() => "not json"), []);
+  assert.equal(whatsNew(() => JSON.stringify(Array.from({ length: 15 }, (_, i) => ({ title: `T${i}` })))).length, 12);
+});

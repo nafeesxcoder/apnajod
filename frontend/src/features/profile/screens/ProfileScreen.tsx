@@ -32,6 +32,7 @@ import { ZoomPhoto } from "../../../components/ZoomPhoto";
 import { loadStories, openStoriesAt, statusOf, useStories } from "../../stories/storyStore";
 import { LiquidChip, LiquidPress, Reveal } from "../../../components/motion";
 import type { IntentBadgeInput } from "../../../domain/intentBadges";
+import { usePlan } from "../../premium/usePlan";
 
 const MAX_WIDTH = 720;
 const SIDE_PADDING = 16;
@@ -187,7 +188,8 @@ export function ProfileScreen({
             </View>
 
             <View>
-              <View style={{ alignItems: "center", marginTop: 4 }}>
+              <View style={{ alignItems: "center", marginTop: 18 }}>
+                <View style={{ width: 116, height: 116 }}>
                 <LinearGradient
                   colors={myStatus === "new" ? [palette.crimson, palette.navy] : myStatus === "seen" ? [palette.rule, palette.rule] : [palette.paper, palette.paper]}
                   start={{ x: 0, y: 1 }}
@@ -234,6 +236,8 @@ export function ProfileScreen({
                     )}
                   </View>
                 </LinearGradient>
+                <PlanBadge accessToken={accessToken} />
+                </View>
               </View>
 
               <View
@@ -281,7 +285,7 @@ export function ProfileScreen({
                   flexWrap: "wrap",
                   justifyContent: "center",
                   gap: 6,
-                  marginTop: 16,
+                  marginTop: 8,
                 }}
               >
                 {hobbies.length > 0 ? (
@@ -482,5 +486,29 @@ export function ProfileScreen({
         <BottomNav active="profile" navigate={navigate} />
     </SafeAreaView>
     </AppCanvas>
+  );
+}
+
+/**
+ * Your plan, as a crown on the top right of your photo for Pro, a diamond for Plus.
+ * Nothing for Free.
+ */
+function PlanBadge({ accessToken }: { accessToken?: string }) {
+  const plan = usePlan(accessToken);
+  if (!plan?.premium) return null;
+  const pro = !!plan.pro;
+  const glow = { textShadowColor: pro ? "rgba(140,80,0,0.35)" : "rgba(60,20,120,0.35)", textShadowOffset: { width: 0, height: 2 }, textShadowRadius: 5 };
+  return (
+    <View
+      pointerEvents="none"
+      accessibilityLabel={pro ? "Pro member" : "Plus member"}
+      style={{ position: "absolute", top: -6, left: 66, width: 44, alignItems: "center", transform: [{ rotate: "14deg" }] }}
+    >
+      {pro ? (
+        <Image source={require("../../../../assets/crown-gold.png")} style={{ width: 40, height: 22 }} resizeMode="contain" />
+      ) : (
+        <Ionicons name="diamond" size={30} color="#7C3AED" style={glow} />
+      )}
+    </View>
   );
 }

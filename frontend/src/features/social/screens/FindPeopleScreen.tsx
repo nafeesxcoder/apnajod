@@ -10,26 +10,25 @@ import {
   Text,
   TextInput,
   View,
+  useWindowDimensions,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-import { LinearGradient } from "expo-linear-gradient";
 import type { ContactsMatchResult, SocialUser } from "../../../api/socialApi";
 import { brand, cardShadow, whiteCard } from "../../../components/brand";
 import { HeartBeat, PressScale, Reveal, SpinRing } from "../../../components/motion";
 import { fonts, palette, radius, typeScale } from "../../../theme";
 import { pickContacts } from "../../onboarding/inviteHelpers";
-import { OnlineDot } from "../OnlineDot";
 import { useOnlineIds } from "../useOnlineIds";
 import { inviteLink, shareInvite } from "../../profile/components/InviteCard";
 import { contactInviteText, matchesQuery, type BookContact, type ContactInvite } from "../contactBook";
 
 import { BottomNav, useNavInset } from "../../../components/navigation/BottomNav";
+import { SwipeDeck, type FindPerson } from "../components/FindDiscover";
+import { outOfLikes, refreshPlan, spendLikeNow, usePlan } from "../../premium/usePlan";
 
 const MAX_WIDTH = 720;
-// How many members show before the "More" button.
-const INITIAL_SHOWN = 12;
 const SIDE_PADDING = 16;
 
 type Tab = "discover" | "contacts";
@@ -43,13 +42,6 @@ const SUGGESTIONS = [
   "kabir_92",
 ];
 
-const FILTERS = [
-  { id: "all", label: "All", icon: "apps" },
-  { id: "active", label: "Active now", icon: "flash" },
-  { id: "new", label: "New", icon: "sparkles" },
-] as const;
-
-type FilterId = (typeof FILTERS)[number]["id"];
 
 export type FindPeopleProps = {
   onBack: () => void;
@@ -65,9 +57,16 @@ export type FindPeopleProps = {
   contactsMode: "device" | "picker" | "none";
   /** Your username, for the invite link that earns you a Boost. */
   getMyUsername?: () => Promise<string>;
-  discoverUsers?: SocialUser[];
-  /** Active now / New: the server's members for that chip. */
-  onLoadFiltered?: (filter: "active" | "new") => Promise<SocialUser[]>;
+  discoverUsers?: FindPerson[];
+  /** Like from a Discover card; true when it was sent (false: e.g. no likes left today). */
+  onLike?: (userId: string) => Promise<boolean>;
+  /** Pass from a Discover card: they leave your Discover. */
+  onPass?: (userId: string) => Promise<void>;
+  /** Hold the heart: a Super Like (opens the Super Like sheet). */
+  onSuperLike?: (userId: string) => void;
+  /** The plans screen: no likes left today, or a Boost to buy. */
+  onPlans?: () => void;
+
   /** For the green dot on each card. */
   accessToken?: string;
 };
@@ -111,7 +110,10 @@ export function FindPeopleScreen({
   contactsMode,
   getMyUsername,
   discoverUsers = [],
-  onLoadFiltered,
+  onLike,
+  onPass,
+  onSuperLike,
+  onPlans,
   accessToken,
   navigate,
 }: FindPeopleProps & { navigate?: (screen: any) => void }) {
@@ -140,41 +142,51 @@ export function FindPeopleScreen({
   const [contacts, setContacts] = useState<ContactsMatchResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [filter, setFilter] = useState<FilterId>("all");
-  const [filtered, setFiltered] = useState<SocialUser[]>([]);
-  const [filterBusy, setFilterBusy] = useState(false);
-  const [visibleCount, setVisibleCount] = useState(INITIAL_SHOWN);
-  const loadFiltered = useRef(onLoadFiltered);
-  loadFiltered.current = onLoadFiltered;
+  // Members you just liked or passed leave Discover at once.
+  const [decided, setDecided] = useState<Record<string, true>>({});
+  // The plan: a free member's likes left today. Shown only for the last two.
+  const plan = usePlan(accessToken);
+  const toPlans = () => (onPlans ? onPlans() : navigate?.("premium"));
+  const likesLeft = plan && !plan.premium ? plan.likes.remaining : null;
+  const likesNote =
+    likesLeft !== null && likesLeft > 0 && likesLeft <= 2 ? (
+      <Text style={{ fontFamily: fonts.bodySemi, fontSize: 12.5, color: palette.crimson }}>
+        {`${likesLeft} like${likesLeft === 1 ? "" : "s"} left today`}
+      </Text>
+    ) : (
+      <View />
+    );
+  // Above the card: who is boosted (they come first, and move as boosts start and end), and likes left.
+  const boostedCount = discoverUsers.filter((u) => u.boosted).length;
+  const deckHeader = (
+    <View style={{ flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+      <Text
+        numberOfLines={1}
+        style={{
+          flexShrink: 1,
+          fontFamily: fonts.bodySemi,
+          fontSize: 12.5,
+          color: boostedCount ? "#7C3AED" : palette.slate,
+        }}
+      >
+        {boostedCount ? `⚡ ${boostedCount} boosted · sabse pehle dikh rahe hain` : "Aapke liye chune gaye log"}
+      </Text>
+      {likesNote}
+    </View>
+  );
+  // The card takes the room the screen has left under the header and tabs.
+  const { height: screenHeight } = useWindowDimensions();
+  const cardHeight = Math.max(340, Math.min(600, screenHeight - 440));
+  const deckUsers = discoverUsers.filter((u) => !decided[u.userId]);
+  const online = useOnlineIds(accessToken, deckUsers.map((u) => u.userId));
+  // Who is online comes first, read once so the deck does not reshuffle while you swipe.
+  const [onlineFirst, setOnlineFirst] = useState<Record<string, boolean> | null>(null);
   useEffect(() => {
-    const load = loadFiltered.current;
-    if (filter === "all" || !load) {
-      setFiltered([]);
-      setFilterBusy(false);
-      return;
-    }
-    let live = true;
-    setFilterBusy(true);
-    load(filter)
-      .then((users) => {
-        if (live) setFiltered(users);
-      })
-      .catch(() => {
-        if (live) setFiltered([]);
-      })
-      .finally(() => {
-        if (live) setFilterBusy(false);
-      });
-    return () => {
-      live = false;
-    };
-  }, [filter]);
-  const shownUsers = filter === "all" ? discoverUsers : filtered;
-  const visibleUsers = shownUsers.slice(0, visibleCount);
-  useEffect(() => {
-    setVisibleCount(INITIAL_SHOWN);
-  }, [filter]);
-  const online = useOnlineIds(accessToken, shownUsers.map((u) => u.userId));
+    if (!onlineFirst && Object.keys(online).length) setOnlineFirst(online);
+  }, [online, onlineFirst]);
+  const shownUsers = onlineFirst
+    ? [...deckUsers].sort((a, b) => Number(!!onlineFirst[b.userId]) - Number(!!onlineFirst[a.userId]))
+    : deckUsers;
   const [searchMode, setSearchMode] = useState(false);
   const [pending, setPending] = useState<Record<string, boolean>>({});
   const token = useRef(0);
@@ -544,179 +556,37 @@ export function FindPeopleScreen({
 
                 {tab === "discover" ? (
                   <>
-                    {/* Filters */}
-                    <ScrollView
-                      horizontal
-                      showsHorizontalScrollIndicator={false}
-                      contentContainerStyle={{ gap: 8, paddingBottom: 16 }}
-                    >
-                      {FILTERS.map((f) => (
-                        <PressScale
-                          key={f.id}
-                          accessibilityRole="button"
-                          accessibilityState={{ selected: filter === f.id }}
-                          accessibilityLabel={f.label}
-                          onPress={() => setFilter(f.id)}
-                          style={{
-                            flexDirection: "row",
-                            alignItems: "center",
-                            gap: 6,
-                            minHeight: 36,
-                            paddingHorizontal: 14,
-                            borderRadius: radius.pill,
-                            backgroundColor:
-                              filter === f.id ? palette.navy : palette.paper,
-                            borderWidth: filter === f.id ? 0 : 1,
-                            borderColor: palette.rule,
-                          }}
-                        >
-                          <Ionicons
-                            name={f.icon as any}
-                            size={14}
-                            color={filter === f.id ? "#FFFFFF" : palette.navy}
-                          />
-                          <Text
-                            style={{
-                              fontFamily: fonts.bodySemi,
-                              fontSize: 12,
-                              color: filter === f.id ? "#FFFFFF" : palette.ink,
-                            }}
-                          >
-                            {f.label}
-                          </Text>
-                        </PressScale>
-                      ))}
-                    </ScrollView>
-
                     {shownUsers.length > 0 && (
                       <>
-                        <Text
-                          style={{
-                            fontFamily: fonts.display,
-                            fontSize: typeScale.section,
-                            color: palette.ink,
-                            marginBottom: 12,
+                        {/* A slider: one big card at a time, swiped back and forth. */}
+                        <SwipeDeck
+                          users={shownUsers}
+                          online={online}
+                          sidePadding={SIDE_PADDING + 12}
+                          onOpen={onOpenPerson}
+                          extras={deckHeader}
+                          cardHeight={cardHeight}
+                          onLike={async (user) => {
+                            // Today's free likes used up: straight to the plans, nothing sent.
+                            if (outOfLikes(plan)) {
+                              toPlans();
+                              return false;
+                            }
+                            spendLikeNow();
+                            const sent = onLike ? await onLike(user.userId) : (await onFollow(user.userId), true);
+                            if (accessToken) void refreshPlan(accessToken);
+                            return sent;
                           }}
-                        >
-                          Suggested for you
-                        </Text>
-                        <View
-                          style={{
-                            flexDirection: "row",
-                            flexWrap: "wrap",
-                            gap: 12,
+                          onSuperLike={onSuperLike ? (user) => onSuperLike(user.userId) : undefined}
+                          onPass={async (user) => {
+                            await onPass?.(user.userId);
                           }}
-                        >
-                          {visibleUsers.map((user, index) => (
-                            <Reveal
-                              key={user.userId}
-                              delay={index * 70}
-                              style={{ width: "48%", marginBottom: 10 }}
-                            >
-                            <PressScale
-                              accessibilityRole="button"
-                              accessibilityLabel={`Open ${user.username}`}
-                              onPress={() => onOpenPerson(user.userId)}
-                              style={{
-                                height: 220,
-                                borderRadius: 18,
-                                overflow: "hidden",
-                                backgroundColor: palette.paperSand,
-                                ...cardShadow,
-                              }}
-                            >
-                              {online[user.userId] && <OnlineDot size={14} inset={10} />}
-                              {user.avatarUrl ? (
-                                <Image
-                                  source={{ uri: user.avatarUrl }}
-                                  style={{ width: "100%", height: "100%" }}
-                                  resizeMode="cover"
-                                />
-                              ) : (
-                                <View
-                                  style={{
-                                    width: "100%",
-                                    height: "100%",
-                                    justifyContent: "center",
-                                    alignItems: "center",
-                                    backgroundColor: palette.paperSand,
-                                  }}
-                                >
-                                  <Text
-                                    style={{
-                                      fontFamily: fonts.display,
-                                      fontSize: 64,
-                                      color: palette.crimson,
-                                    }}
-                                  >
-                                    {(user.username || "?").slice(0, 1).toUpperCase()}
-                                  </Text>
-                                </View>
-                              )}
-                              <LinearGradient
-                                colors={brand.heroGradient}
-                                start={{ x: 0, y: 0 }}
-                                end={{ x: 1, y: 1 }}
-                                style={{
-                                  position: "absolute",
-                                  left: 0,
-                                  right: 0,
-                                  bottom: 0,
-                                  paddingHorizontal: 10,
-                                  paddingVertical: 10,
-                                }}
-                              >
-                                <Text
-                                  numberOfLines={1}
-                                  style={{
-                                    fontFamily: fonts.display,
-                                    fontSize: 15,
-                                    color: "#FFFFFF",
-                                  }}
-                                >
-                                  {user.username}
-                                </Text>
-                                <Text
-                                  numberOfLines={1}
-                                  style={{
-                                    fontFamily: fonts.body,
-                                    fontSize: 11,
-                                    color: brand.onHeroSoft,
-                                    marginTop: 1,
-                                  }}
-                                >
-                                  {user.name}
-                                </Text>
-                              </LinearGradient>
-                            </PressScale>
-                            </Reveal>
-                          ))}
-                        </View>
-                        {shownUsers.length > visibleCount && (
-                          <Pressable
-                            accessibilityRole="button"
-                            accessibilityLabel={`Show ${shownUsers.length - visibleCount} more people`}
-                            onPress={() => setVisibleCount(shownUsers.length)}
-                            style={{
-                              alignSelf: "center",
-                              marginTop: 8,
-                              paddingVertical: 12,
-                              paddingHorizontal: 28,
-                              borderRadius: 999,
-                              backgroundColor: palette.paper,
-                              borderWidth: 1,
-                              borderColor: palette.navy,
-                            }}
-                          >
-                            <Text style={{ fontFamily: fonts.body, fontSize: typeScale.caption, color: palette.navy }}>
-                              More ({shownUsers.length - visibleCount})
-                            </Text>
-                          </Pressable>
-                        )}
+                          onGone={(userId) => setDecided((d) => ({ ...d, [userId]: true }))}
+                        />
                       </>
                     )}
 
-                    {shownUsers.length === 0 && !filterBusy && (
+                    {shownUsers.length === 0 && (
                       <View
                         style={{
                           ...whiteCard,
@@ -738,11 +608,7 @@ export function FindPeopleScreen({
                             textAlign: "center",
                           }}
                         >
-                          {filter === "active"
-                            ? "Nobody is online right now"
-                            : filter === "new"
-                              ? "No new members in the last 7 days"
-                              : "New members appear here as they join"}
+                          New members appear here as they join
                         </Text>
                       </View>
                     )}

@@ -15,9 +15,9 @@ import androidx.core.content.ContextCompat
 
 /**
  * An incoming call while the app is closed: shows the call notification (Accept,
- * Decline, and the full-screen call screen when the phone allows it) and rings the
- * phone's own ringtone itself, so the call is heard even when the full screen cannot
- * open (phone unlocked, or full-screen not allowed). Stops when the call is
+ * Decline) and rings the phone's own ringtone itself. Tapping it, or the full screen
+ * when the phone allows it, opens the app on its own call screen, where the call is
+ * answered or turned down. Stops when the call is
  * answered or turned down, or after a minute.
  */
 class CallRingService : Service() {
@@ -73,7 +73,7 @@ class CallRingService : Service() {
     }
     val callerName = call.getStringExtra(EXTRA_CALLER_NAME) ?: "Apnajoda"
     val video = call.getStringExtra(EXTRA_MODE) == "video"
-    val screen = callScreen(call, null, 0)
+    val screen = callScreen(call, "ring", 0)
     return NotificationCompat.Builder(this, CHANNEL)
       .setSmallIcon(android.R.drawable.sym_call_incoming)
       .setContentTitle(callerName)
@@ -92,16 +92,10 @@ class CallRingService : Service() {
       .build()
   }
 
-  /** The app's call screen (by name: it lives in the app), optionally with Accept or Decline already chosen. */
-  private fun callScreen(call: Intent, action: String?, requestCode: Int): PendingIntent {
-    val intent = Intent().setClassName(packageName, "$packageName.IncomingCallActivity").apply {
-      for (key in listOf(EXTRA_CALL_ID, EXTRA_CALLER_ID, EXTRA_CALLER_NAME, EXTRA_MODE, EXTRA_RINGTONE)) {
-        putExtra(key, call.getStringExtra(key))
-      }
-      if (action != null) putExtra(EXTRA_ACTION, action)
-      addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_HISTORY)
-    }
-    return PendingIntent.getActivity(this, requestCode, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+  /** The app, opened on its own call screen (ring), or with Accept or Decline already chosen. */
+  private fun callScreen(call: Intent, action: String, requestCode: Int): PendingIntent? {
+    val fields = listOf(EXTRA_CALL_ID, EXTRA_CALLER_ID, EXTRA_CALLER_NAME, EXTRA_MODE).associateWith { call.getStringExtra(it) }
+    return CallScreenLock.openApp(this, fields, action, requestCode)
   }
 
   companion object {
@@ -113,8 +107,6 @@ class CallRingService : Service() {
     const val EXTRA_CALLER_NAME = "callerName"
     const val EXTRA_MODE = "mode"
     const val EXTRA_RINGTONE = "ringtone"
-    /** "accept" or "decline", when chosen from the notification's buttons. */
-    const val EXTRA_ACTION = "action"
 
     /** Starts ringing for a call; false when Android would not let it start. */
     fun start(context: Context, data: Map<String, String>): Boolean {

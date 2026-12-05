@@ -36,7 +36,8 @@ export type StrengthInput = {
   verified?: boolean;
 };
 
-export const BIO_MIN = 30;
+/** Any bio counts in full: one line is as good as ten for the score. */
+export const BIO_MIN = 1;
 export const HOBBIES_MIN = 3;
 
 const filled = (value: unknown) => String(value ?? "").trim().length > 0;
@@ -72,7 +73,7 @@ export function profileStrength(input: StrengthInput): {
     {
       key: "bio",
       label: "Write a short bio",
-      why: `A few lines (${BIO_MIN}+ characters) give people something to reply to.`,
+      why: "Even one line gives people something to reply to.",
       points: 15,
       done: String(input.bio ?? "").trim().length >= BIO_MIN,
       screen: "profileSetup",

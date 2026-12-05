@@ -13,6 +13,25 @@ const FALLBACK_LATEST = 7;
 const MIN_VERSION_CODE = 1;
 const STORE_URL = "https://play.google.com/store/apps/details?id=com.apnajoda.app";
 const APP_JSON = path.join(__dirname, "..", "..", "..", "frontend", "app.json");
+const WHATS_NEW = path.join(__dirname, "..", "config", "whatsNew.json");
+
+/**
+ * "What's new" in the newest version, shown in the update popup: edit
+ * src/config/whatsNew.json with each release (icon = an Ionicons name, title, text)
+ * and deploy; no new app build is needed. At most 12 lines; bad lines are skipped.
+ */
+function whatsNew(readFile = () => fs.readFileSync(WHATS_NEW, "utf8")) {
+  try {
+    const list = JSON.parse(readFile());
+    if (!Array.isArray(list)) return [];
+    return list
+      .filter((n) => n && typeof n.title === "string" && n.title.trim())
+      .slice(0, 12)
+      .map((n) => ({ icon: typeof n.icon === "string" ? n.icon : "sparkles", title: n.title.trim(), text: typeof n.text === "string" ? n.text : "" }));
+  } catch {
+    return [];
+  }
+}
 
 /** The newest version code: the environment's, else app.json's, else the fallback. */
 function latestVersionCode(env = process.env, readAppJson = () => fs.readFileSync(APP_JSON, "utf8")) {
@@ -38,7 +57,7 @@ function updateFor(installedCode, latest = LATEST_VERSION_CODE) {
     if (code < MIN_VERSION_CODE) update = "required";
     else if (code < latest) update = "optional";
   }
-  return { update, latest, storeUrl: STORE_URL };
+  return { update, latest, storeUrl: STORE_URL, notes: update === "none" ? [] : whatsNew() };
 }
 
-module.exports = { updateFor, latestVersionCode, LATEST_VERSION_CODE, MIN_VERSION_CODE, STORE_URL };
+module.exports = { updateFor, latestVersionCode, whatsNew, LATEST_VERSION_CODE, MIN_VERSION_CODE, STORE_URL };
