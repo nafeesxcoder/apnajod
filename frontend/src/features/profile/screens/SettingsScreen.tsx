@@ -31,6 +31,7 @@ import { matchApi } from "../../../api/matchApi";
 import { chatApi, type ConversationSummary } from "../../../api/chatApi";
 import { defaultCoupleChatSettings } from "../../../storage";
 import { openSavedTabNext } from "../components/PostsSection";
+import { WEB_WORKER_SCOPE, WEB_WORKER_URL } from "../../push/webWorker";
 
 const MAX_WIDTH = 720;
 const SIDE_PADDING = 16;
@@ -340,7 +341,7 @@ export function SettingsScreen({
         } catch {
           // Harmless.
         }
-        const registration = await navigator.serviceWorker.register("/sw.js");
+        const registration = await navigator.serviceWorker.register(WEB_WORKER_URL, { scope: WEB_WORKER_SCOPE });
         let subscription = await registration.pushManager.getSubscription();
         if (!subscription) {
           const publicKey = await pushApi.getPublicKey();

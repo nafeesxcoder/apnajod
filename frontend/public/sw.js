@@ -10,7 +10,7 @@ self.addEventListener("push", (event) => {
   event.waitUntil(
     self.registration.showNotification(title, {
       body,
-      icon: "/favicon.ico",
+      icon: self.registration.scope + "icon-192.png",
       data: { conversationId: data.conversationId, postId: data.postId, storyUserId: data.storyUserId, ludoGameId: data.ludoGameId },
       // One notification per chat, and one per post (a new like replaces
       // the last "liked your post" instead of stacking up).
@@ -38,19 +38,23 @@ self.addEventListener("notificationclick", (event) => {
   const storyUserId = event.notification.data && event.notification.data.storyUserId;
   // A Ludo invite opens that game room.
   const ludoGameId = event.notification.data && event.notification.data.ludoGameId;
+  // The app lives under its scope (/app/ on the site), not at the root website.
+  const base = self.registration.scope;
   const target = conversationId
-    ? `/?chat=${encodeURIComponent(conversationId)}`
+    ? `${base}?chat=${encodeURIComponent(conversationId)}`
     : postId
-      ? `/?post=${encodeURIComponent(postId)}`
+      ? `${base}?post=${encodeURIComponent(postId)}`
       : storyUserId
-        ? `/?story=${encodeURIComponent(storyUserId)}`
+        ? `${base}?story=${encodeURIComponent(storyUserId)}`
         : ludoGameId
-          ? `/?ludo=${encodeURIComponent(ludoGameId)}`
-          : "/";
+          ? `${base}?ludo=${encodeURIComponent(ludoGameId)}`
+          : base;
   event.waitUntil(
     self.clients
       .matchAll({ type: "window", includeUncontrolled: true })
-      .then((clientList) => {
+      .then((windows) => {
+        // Only the app's own windows: a website tab is not the app.
+        const clientList = windows.filter((client) => client.url.startsWith(base));
         // App already open: don't reload it, tell it which chat to open.
         for (const client of clientList) {
           if ("focus" in client) {

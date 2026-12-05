@@ -221,6 +221,7 @@ import { KundliHost } from "../features/kundli/KundliSheet";
 import { KundliEditorHost } from "../features/kundli/KundliEditor";
 import type { Promo } from "../features/promo/styles";
 import type { ActiveFestival } from "../features/festival/themes";
+import { WEB_WORKER_SCOPE, WEB_WORKER_URL } from "../features/push/webWorker";
 // expo-contacts is native-only; loaded lazily inside onMatchContacts
 
 /* =========================================================
@@ -679,7 +680,7 @@ function MilaanApp() {
     setProfileOpener((userId) => openProfileRef.current(userId));
     return () => setProfileOpener(null);
   }, []);
-  // A post opened from a shared link (https://apnajoda.com/?post=<id>), or
+  // A post opened from a shared link (https://apnajoda.com/app/?post=<id>), or
   // from a post someone sent you in a chat.
   const [sharedPostId, setSharedPostId] = useState<string | null>(() => readPostParam());
   // A story notification that was tapped: play that person's stories once signed in.
@@ -1448,7 +1449,7 @@ function MilaanApp() {
     void (async () => {
       try {
         try { if (window.localStorage.getItem("milaan.push.off") === "1") return; } catch {}
-        const registration = await navigator.serviceWorker.register("/sw.js");
+        const registration = await navigator.serviceWorker.register(WEB_WORKER_URL, { scope: WEB_WORKER_SCOPE });
         const permission = await Notification.requestPermission();
         if (permission !== "granted") return;
         const existing = await registration.pushManager.getSubscription();

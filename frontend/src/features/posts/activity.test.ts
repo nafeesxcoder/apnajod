@@ -40,7 +40,7 @@ describe("Activity", () => {
 describe("tapping a post notification", () => {
   it("opens that post, whether the app is open or closed", () => {
     expect(sw).toContain('client.postMessage({ type: "open-post", postId })');
-    expect(sw).toContain("`/?post=${encodeURIComponent(postId)}`");
+    expect(sw).toContain("`${base}?post=${encodeURIComponent(postId)}`");
     expect(app).toContain('if (data?.type === "open-post" && data.postId) setSharedPostId(data.postId);');
   });
 });

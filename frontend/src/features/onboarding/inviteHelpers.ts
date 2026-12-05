@@ -67,13 +67,16 @@ export async function pickContacts(options: { raw?: boolean } = {}): Promise<Pic
   return result;
 }
 
+// The app lives under /app on the site; the website at the root hands old links over.
+const APP_PATH = "/app";
 function inviteLink(senderName?: string) {
-  const base =
+  const origin =
     Platform.OS === "web" && typeof window !== "undefined"
       ? window.location.origin
       : "https://apnajoda.com";
+  const base = `${origin}${APP_PATH}/`;
   const who = senderName?.trim();
-  return who ? `${base}/?invite=${encodeURIComponent(who.slice(0, 40))}` : base;
+  return who ? `${base}?invite=${encodeURIComponent(who.slice(0, 40))}` : base;
 }
 
 export function inviteMessage(senderName?: string) {
