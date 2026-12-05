@@ -87,14 +87,17 @@ main() {
   fi
 
   if [ "$DO_FRONTEND" = 1 ]; then
+    # The app lives under /app; the website (its own build) owns the rest of the domain.
+    APP_ROOT="$WEB_ROOT/app"
     echo "== Publishing frontend =="
+    sudo mkdir -p "$APP_ROOT"
     if command -v rsync >/dev/null; then
-      sudo rsync -a --delete "$REPO_DIR/frontend/dist/" "$WEB_ROOT"/
+      sudo rsync -a --delete "$REPO_DIR/frontend/dist/" "$APP_ROOT"/
     else
-      sudo rm -rf "$WEB_ROOT"/* && sudo cp -r "$REPO_DIR/frontend/dist/"* "$WEB_ROOT"/
+      sudo rm -rf "$APP_ROOT"/* && sudo cp -r "$REPO_DIR/frontend/dist/"* "$APP_ROOT"/
     fi
     rm -rf "$REPO_DIR/frontend/dist"
-    echo "Frontend live in $WEB_ROOT"
+    echo "Frontend live in $APP_ROOT"
   fi
 
   echo "== Done: $(git rev-parse --short "$PREV") -> $(git rev-parse --short "$NEW") =="

@@ -51,7 +51,7 @@ describe("the pages the store and payment reviews look for", () => {
     expect(welcome).not.toContain("POLICY_LINKS");
     expect(accessScreens).not.toContain("By continuing you agree");
     for (const page of ["privacy.html", "terms.html", "refund.html", "shipping.html", "pricing.html", "contact.html"]) {
-      expect(settings).toContain(`https://apnajoda.com/${page}`);
+      expect(settings).toContain(`https://apnajoda.com/app/${page}`);
     }
   });
 });

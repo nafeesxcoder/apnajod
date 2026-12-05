@@ -10,7 +10,7 @@ import { referralLine } from "../referralLine";
 
 // Invite links point at the public site. ?invite=<username> is read by
 // captureInviteFromUrl, so a signup that comes from this link credits you.
-export const SHARE_BASE = "https://apnajoda.com/";
+export const SHARE_BASE = "https://apnajoda.com/app/";
 export const SHARE_TEXT =
   "Join me on Apnajoda. Meaningful connections, meaningful futures. Sign up with my link and get a free Super Like.";
 

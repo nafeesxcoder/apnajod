@@ -60,12 +60,12 @@ const LEGAL_LINKS: {
   url: string;
   icon: keyof typeof Ionicons.glyphMap;
 }[] = [
-  { label: "Privacy Policy", url: "https://apnajoda.com/privacy.html", icon: "shield-checkmark-outline" },
-  { label: "Terms of Service", url: "https://apnajoda.com/terms.html", icon: "document-text-outline" },
-  { label: "Refund & Cancellation", url: "https://apnajoda.com/refund.html", icon: "receipt-outline" },
-  { label: "Shipping & Delivery", url: "https://apnajoda.com/shipping.html", icon: "cube-outline" },
-  { label: "Pricing", url: "https://apnajoda.com/pricing.html", icon: "pricetag-outline" },
-  { label: "Contact Us", url: "https://apnajoda.com/contact.html", icon: "mail-outline" },
+  { label: "Privacy Policy", url: "https://apnajoda.com/app/privacy.html", icon: "shield-checkmark-outline" },
+  { label: "Terms of Service", url: "https://apnajoda.com/app/terms.html", icon: "document-text-outline" },
+  { label: "Refund & Cancellation", url: "https://apnajoda.com/app/refund.html", icon: "receipt-outline" },
+  { label: "Shipping & Delivery", url: "https://apnajoda.com/app/shipping.html", icon: "cube-outline" },
+  { label: "Pricing", url: "https://apnajoda.com/app/pricing.html", icon: "pricetag-outline" },
+  { label: "Contact Us", url: "https://apnajoda.com/app/contact.html", icon: "mail-outline" },
 ];
 
 function SettingsRow({

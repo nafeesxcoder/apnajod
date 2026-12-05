@@ -60,7 +60,7 @@ export type ActivityItem = {
 };
 
 /** The link that opens a post in the app. */
-export const postLink = (postId: string) => `https://apnajoda.com/?post=${encodeURIComponent(postId)}`;
+export const postLink = (postId: string) => `https://apnajoda.com/app/?post=${encodeURIComponent(postId)}`;
 
 async function authFetch(
   path: string,

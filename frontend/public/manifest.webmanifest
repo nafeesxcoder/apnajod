@@ -2,7 +2,7 @@
   "name": "Apnajoda",
   "short_name": "Apnajoda",
   "description": "Serious, verified dating for India.",
-  "start_url": "/",
+  "start_url": "/app/",
   "display": "standalone",
   "background_color": "#FBF4FF",
   "theme_color": "#FBF4FF",
@@ -25,5 +25,6 @@
       "type": "image/png",
       "purpose": "maskable"
     }
-  ]
+  ],
+  "scope": "/app/"
 }

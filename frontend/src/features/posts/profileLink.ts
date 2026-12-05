@@ -43,7 +43,8 @@ export function loadPost(postId: string): Promise<Post> {
 
 /** The post id in a text that carries a shared post link, if there is one. */
 export function postIdFromText(text?: string | null): string | null {
-  const match = /apnajoda\.com\/?\?post=([0-9a-f-]{36})/i.exec(String(text || ""));
+  // Both the old link (apnajoda.com/?post=) and the one under /app/ (apnajoda.com/app/?post=).
+  const match = /apnajoda\.com\/(?:app\/)?\?post=([0-9a-f-]{36})/i.exec(String(text || ""));
   return match ? match[1]!.toLowerCase() : null;
 }
 
