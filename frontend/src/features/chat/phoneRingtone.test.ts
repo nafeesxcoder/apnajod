@@ -83,3 +83,20 @@ describe("calls ring like WhatsApp: the phone's own ringtone and volume", () => 
     expect(read("modules/call-ringer/index.ts")).toContain('requireOptionalNativeModule<CallRingerModule>("CallRinger")');
   });
 });
+
+describe("a volume key silences a ringing call, the notification stays", () => {
+  it("the ringer watches the volume while it rings and stops the sound when it changes", () => {
+    const code = read(ringer + "Ringer.kt");
+    expect(code).toContain('private const val VOLUME_CHANGED = "android.media.VOLUME_CHANGED_ACTION"');
+    expect(code).toContain("watchVolume(app)");
+    expect(code).toContain("if (intent.action == VOLUME_CHANGED) silence()");
+    expect(code).toContain("fun silence() {");
+  });
+
+  it("asks once, on Android 14 and later, for full-screen calls so the screen lights up on the lock screen", () => {
+    const prompt = read("src/features/app/FullScreenCallPrompt.tsx");
+    expect(prompt).toContain("if (!callRinger.canUseFullScreen()) setOpen(true);");
+    expect(prompt).toContain("apnajoda.fullscreen.asked");
+    expect(read("src/app/MilaanApp.tsx")).toContain("<FullScreenCallPrompt />");
+  });
+});

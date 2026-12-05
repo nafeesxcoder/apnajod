@@ -1,6 +1,10 @@
 package expo.modules.callringer
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import androidx.core.content.ContextCompat
 import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.MediaPlayer
@@ -18,6 +22,7 @@ import android.os.VibratorManager
  * the app while it is open and by CallRingService when it is closed.
  */
 object Ringer {
+  private const val VOLUME_CHANGED = "android.media.VOLUME_CHANGED_ACTION"
   private const val MAX_RING_MS = 60_000L
   private val VIBRATION = longArrayOf(0, 1000, 1000)
 
@@ -26,6 +31,8 @@ object Ringer {
   private var fallback: android.media.Ringtone? = null
   private val handler = Handler(Looper.getMainLooper())
   private val stopLater = Runnable { stop() }
+  private var volumeWatch: BroadcastReceiver? = null
+  private var watchedContext: Context? = null
 
   @Synchronized
   fun start(context: Context, maxMs: Long = MAX_RING_MS) {
@@ -41,7 +48,41 @@ object Ringer {
         if (vibrateWhenRinging(app)) vibrate(app)
       }
     }
+    watchVolume(app)
     handler.postDelayed(stopLater, maxMs)
+  }
+
+  /**
+   * A volume key pressed while the phone rings silences the ringtone, as on a normal call:
+   * only the call notification stays, until it is answered or turned down.
+   */
+  private fun watchVolume(context: Context) {
+    if (volumeWatch != null) return
+    val receiver = object : BroadcastReceiver() {
+      override fun onReceive(c: Context, intent: Intent) {
+        if (intent.action == VOLUME_CHANGED) silence()
+      }
+    }
+    volumeWatch = receiver
+    watchedContext = context
+    ContextCompat.registerReceiver(context, receiver, IntentFilter(VOLUME_CHANGED), ContextCompat.RECEIVER_EXPORTED)
+  }
+
+  private fun unwatchVolume() {
+    val receiver = volumeWatch ?: return
+    volumeWatch = null
+    try {
+      watchedContext?.unregisterReceiver(receiver)
+    } catch (e: Exception) {
+      // Already gone.
+    }
+    watchedContext = null
+  }
+
+  /** Stops the sound and the buzz now. The call notification itself is left alone. */
+  @Synchronized
+  fun silence() {
+    stop()
   }
 
   private fun playRingtone(context: Context) {
@@ -99,6 +140,7 @@ object Ringer {
 
   @Synchronized
   fun stop() {
+    unwatchVolume()
     handler.removeCallbacks(stopLater)
     player?.let {
       try {
