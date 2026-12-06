@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { View, ScrollView, Text, StyleSheet, SafeAreaView, Pressable } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, fonts, radius } from '../../../theme';
+import { API_URL } from '../../../api/config';
 
 interface DashboardMetrics {
   totalUsers: number;
@@ -27,7 +28,7 @@ export const AnalyticsDashboard = ({ accessToken }: { accessToken: string }) => 
   useEffect(() => {
     const loadMetrics = async () => {
       try {
-        const response = await fetch('http://31.42.125.109:3000/admin/dashboard/overview', {
+        const response = await fetch(`${API_URL}/admin/dashboard/overview`, {
           headers: { Authorization: `Bearer ${accessToken}` },
         });
         const data = await response.json();

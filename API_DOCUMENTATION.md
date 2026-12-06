@@ -2,7 +2,7 @@
 
 ## Base URL
 ```
-https://31.42.125.109:3000
+https://apnajoda.com/api
 ```
 
 ## Authentication
@@ -343,16 +343,16 @@ All errors follow this format:
 ### Complete Login Flow
 ```bash
 # 1. Login
-curl -X POST https://31.42.125.109:3000/auth/login \
+curl -X POST https://apnajoda.com/api/auth/login \
   -H "Content-Type: application/json" \
   -d '{"email":"user@example.com","password":"pass"}'
 
 # 2. Get Profile
-curl https://31.42.125.109:3000/profile/me \
+curl https://apnajoda.com/api/profile/me \
   -H "Authorization: Bearer <token>"
 
 # 3. Search Matches
-curl "https://31.42.125.109:3000/matches/search?city=Delhi&minAge=20&maxAge=30" \
+curl "https://apnajoda.com/api/matches/search?city=Delhi&minAge=20&maxAge=30" \
   -H "Authorization: Bearer <token>"
 ```
 

@@ -16,6 +16,9 @@ import { CLOSE_GREEN } from "./CloseFriendsSheet";
 
 const SIZE = 64;
 
+/** The ring round a new story: amber, pink, crimson and plum, from the bottom left to the top right. */
+const STORY_RING = ["#F9B24E", "#E0457B", "#B0245F", "#7A3B8F"] as const;
+
 /**
  * The round stories along the top of Home: "Your story" first, then
  * everyone you can see with a story up. A coloured ring means there is
@@ -230,14 +233,12 @@ function Ring({ active, grey, close = false, children }: { active: boolean; grey
   if (active && close) {
     return <View style={{ padding: 2.5, borderRadius: (SIZE + 9) / 2, backgroundColor: CLOSE_GREEN }}>{inner}</View>;
   }
-  // A story not yet watched: a double ring, navy outside and crimson inside.
+  // A story not yet watched: a warm sunset ring, like Instagram's.
   if (active) {
     return (
-      <View style={{ padding: 2.5, borderRadius: 999, backgroundColor: palette.navy }}>
-        <View style={{ padding: 1.5, borderRadius: 999, backgroundColor: "#FFFFFF" }}>
-          <View style={{ padding: 2, borderRadius: 999, backgroundColor: palette.crimson }}>{inner}</View>
-        </View>
-      </View>
+      <LinearGradient colors={STORY_RING} start={{ x: 0, y: 1 }} end={{ x: 1, y: 0 }} style={{ padding: 2.5, borderRadius: 999 }}>
+        {inner}
+      </LinearGradient>
     );
   }
   return (

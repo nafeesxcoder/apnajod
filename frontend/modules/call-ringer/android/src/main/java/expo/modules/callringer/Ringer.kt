@@ -12,6 +12,7 @@ import android.media.RingtoneManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -24,6 +25,8 @@ import android.os.VibratorManager
 object Ringer {
   private const val VOLUME_CHANGED = "android.media.VOLUME_CHANGED_ACTION"
   private const val MAX_RING_MS = 60_000L
+  // The call itself lights the screen when it comes in, so a screen-on counts only after this.
+  private const val SCREEN_ON_GRACE_MS = 3_000L
   private val VIBRATION = longArrayOf(0, 1000, 1000)
 
   private var player: MediaPlayer? = null
@@ -31,8 +34,9 @@ object Ringer {
   private var fallback: android.media.Ringtone? = null
   private val handler = Handler(Looper.getMainLooper())
   private val stopLater = Runnable { stop() }
-  private var volumeWatch: BroadcastReceiver? = null
+  private var buttonWatch: BroadcastReceiver? = null
   private var watchedContext: Context? = null
+  private var ringingSince = 0L
 
   @Synchronized
   fun start(context: Context, maxMs: Long = MAX_RING_MS) {
@@ -48,29 +52,40 @@ object Ringer {
         if (vibrateWhenRinging(app)) vibrate(app)
       }
     }
-    watchVolume(app)
+    ringingSince = SystemClock.elapsedRealtime()
+    watchButtons(app)
     handler.postDelayed(stopLater, maxMs)
   }
 
   /**
-   * A volume key pressed while the phone rings silences the ringtone, as on a normal call:
-   * only the call notification stays, until it is answered or turned down.
+   * A volume key or the power (lock) key pressed while the phone rings silences the
+   * ringtone, as on a normal call: only the call notification stays, until it is answered
+   * or turned down. The power key turns the screen off; on a locked phone it turns the
+   * screen on, which counts only after the call has had time to light the screen itself.
    */
-  private fun watchVolume(context: Context) {
-    if (volumeWatch != null) return
+  private fun watchButtons(context: Context) {
+    if (buttonWatch != null) return
     val receiver = object : BroadcastReceiver() {
       override fun onReceive(c: Context, intent: Intent) {
-        if (intent.action == VOLUME_CHANGED) silence()
+        when (intent.action) {
+          VOLUME_CHANGED, Intent.ACTION_SCREEN_OFF -> silence()
+          Intent.ACTION_SCREEN_ON -> if (SystemClock.elapsedRealtime() - ringingSince > SCREEN_ON_GRACE_MS) silence()
+        }
       }
     }
-    volumeWatch = receiver
+    buttonWatch = receiver
     watchedContext = context
-    ContextCompat.registerReceiver(context, receiver, IntentFilter(VOLUME_CHANGED), ContextCompat.RECEIVER_EXPORTED)
+    val keys = IntentFilter().apply {
+      addAction(VOLUME_CHANGED)
+      addAction(Intent.ACTION_SCREEN_OFF)
+      addAction(Intent.ACTION_SCREEN_ON)
+    }
+    ContextCompat.registerReceiver(context, receiver, keys, ContextCompat.RECEIVER_EXPORTED)
   }
 
-  private fun unwatchVolume() {
-    val receiver = volumeWatch ?: return
-    volumeWatch = null
+  private fun unwatchButtons() {
+    val receiver = buttonWatch ?: return
+    buttonWatch = null
     try {
       watchedContext?.unregisterReceiver(receiver)
     } catch (e: Exception) {
@@ -140,7 +155,7 @@ object Ringer {
 
   @Synchronized
   fun stop() {
-    unwatchVolume()
+    unwatchButtons()
     handler.removeCallbacks(stopLater)
     player?.let {
       try {

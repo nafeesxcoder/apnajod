@@ -1,6 +1,13 @@
-[
-  { "icon": "call", "title": "Calls ring like a real call", "text": "Your phone's own ringtone, even when the app is closed." },
-  { "icon": "eye", "title": "See who viewed your story", "text": "Viewer faces on your story and a new activity list." },
-  { "icon": "planet", "title": "Kundli right in chat", "text": "Check Gun Milan with your match without leaving the chat." },
-  { "icon": "sparkles", "title": "Smoother and faster", "text": "Lots of fixes so everything feels quicker." }
-]
+{
+  "13": [
+    { "icon": "call", "title": "Calls ring like a real call", "text": "Your phone's own ringtone, even when the app is closed." },
+    { "icon": "eye", "title": "See who viewed your story", "text": "Viewer faces on your story and a new activity list." },
+    { "icon": "planet", "title": "Kundli right in chat", "text": "Check Gun Milan with your match without leaving the chat." },
+    { "icon": "sparkles", "title": "Smoother and faster", "text": "Lots of fixes so everything feels quicker." }
+  ],
+  "14": [
+    { "icon": "call", "title": "Silence a ringing call", "text": "Press a volume key or the lock button to stop the ringtone. The call notification stays on screen." },
+    { "icon": "color-palette", "title": "A cleaner Home", "text": "A white background and story rings with a colour gradient, like a modern feed." },
+    { "icon": "images", "title": "Flat posts", "text": "Posts sit on the page without boxes, so the feed is easier to scroll." }
+  ]
+}

@@ -5,7 +5,7 @@ import { socketTarget } from './chatSocket';
 /**
  * The API can live behind a path prefix.
  *
- * In production nginx serves the API at http://host/api on port 80, so the
+ * In production nginx serves the API at https://host/api, so the
  * backend's own port never has to be open to the internet. socket.io reads a
  * path in the URL as a namespace rather than a prefix, so connecting to
  * ".../api" asked for a namespace the server does not have and chat was
@@ -14,15 +14,15 @@ import { socketTarget } from './chatSocket';
  */
 describe('socketTarget', () => {
   it('moves a path prefix out of the URL and into the path option', () => {
-    expect(socketTarget('http://31.42.125.109/api')).toEqual({
-      origin: 'http://31.42.125.109',
+    expect(socketTarget('https://apnajoda.com/api')).toEqual({
+      origin: 'https://apnajoda.com',
       path: '/api/socket.io',
     });
   });
 
   it('ignores a trailing slash', () => {
-    expect(socketTarget('http://31.42.125.109/api/')).toEqual({
-      origin: 'http://31.42.125.109',
+    expect(socketTarget('https://apnajoda.com/api/')).toEqual({
+      origin: 'https://apnajoda.com',
       path: '/api/socket.io',
     });
   });

@@ -45,18 +45,29 @@ test("a phone on an older build than app.json says is offered the update", () =>
   assert.equal(updateFor(12, 11).update, "none");
 });
 
-test("the update popup gets the release's What's new lines from the server", () => {
-  const { updateFor, whatsNew } = require("../src/services/appUpdate");
-  const notes = updateFor(5, 13).notes;
-  assert.ok(notes.length >= 1 && notes.length <= 6);
+test("the update popup says what is new in each version it is getting, newest first", () => {
+  const { updateFor, whatsNew, LATEST_VERSION_CODE } = require("../src/services/appUpdate");
+  const file = () => JSON.stringify({ "13": [{ title: "Old" }], "14": [{ title: "New" }] });
+  // Only the releases above the installed one.
+  assert.deepEqual(whatsNew(file, 13, 14).map((n) => n.title), ["New"]);
+  assert.deepEqual(whatsNew(file, 12, 14).map((n) => n.title), ["New", "Old"]);
+  assert.deepEqual(whatsNew(file, 14, 14), []);
+  // A release above the latest one is not shown yet.
+  assert.deepEqual(whatsNew(file, 12, 13).map((n) => n.title), ["Old"]);
+  // Bad lines are skipped; a broken file, or a list instead of versions, gives none; at most twelve.
+  assert.deepEqual(whatsNew(() => JSON.stringify({ "14": [{ title: "A" }, { text: "no title" }, null] })), [{ icon: "sparkles", title: "A", text: "" }]);
+  assert.deepEqual(whatsNew(() => "not json"), []);
+  assert.deepEqual(whatsNew(() => JSON.stringify([{ title: "A" }])), []);
+  assert.equal(whatsNew(() => JSON.stringify({ "14": Array.from({ length: 15 }, (_, i) => ({ title: `T${i}` })) })).length, 12);
+  // The popup for an update lists that release's own lines, with an icon and a title.
+  const notes = updateFor(13, 14).notes;
+  assert.ok(notes.length >= 1 && notes.length <= 12);
   for (const note of notes) {
     assert.equal(typeof note.icon, "string");
     assert.ok(note.title.length > 0);
   }
   // Nothing to update: no list.
-  assert.deepEqual(updateFor(13, 13).notes, []);
-  // Bad lines are skipped, a broken file gives none, at most twelve.
-  assert.deepEqual(whatsNew(() => '[{"title":"A"},{"text":"no title"},null]'), [{ icon: "sparkles", title: "A", text: "" }]);
-  assert.deepEqual(whatsNew(() => "not json"), []);
-  assert.equal(whatsNew(() => JSON.stringify(Array.from({ length: 15 }, (_, i) => ({ title: `T${i}` })))).length, 12);
+  assert.deepEqual(updateFor(14, 14).notes, []);
+  // Every release ships with its What's new lines: the newest one has some.
+  assert.ok(whatsNew(undefined, LATEST_VERSION_CODE - 1, LATEST_VERSION_CODE).length >= 1);
 });

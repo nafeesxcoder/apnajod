@@ -16,21 +16,33 @@ const APP_JSON = path.join(__dirname, "..", "..", "..", "frontend", "app.json");
 const WHATS_NEW = path.join(__dirname, "..", "config", "whatsNew.json");
 
 /**
- * "What's new" in the newest version, shown in the update popup: edit
- * src/config/whatsNew.json with each release (icon = an Ionicons name, title, text)
- * and deploy; no new app build is needed. At most 12 lines; bad lines are skipped.
+ * "What's new" for the update popup. src/config/whatsNew.json holds each release's
+ * lines under its version code ("14": [...]), so the popup says what is new in the
+ * version the phone is getting: every release above the installed one, newest first.
+ * Each line is an icon (an Ionicons name), a title and a text. At most 12 lines; bad
+ * lines are skipped. With each release, add its key and deploy; no app build is needed.
  */
-function whatsNew(readFile = () => fs.readFileSync(WHATS_NEW, "utf8")) {
+function whatsNew(readFile = () => fs.readFileSync(WHATS_NEW, "utf8"), installedCode = 0, latest = Infinity) {
+  let releases;
   try {
-    const list = JSON.parse(readFile());
-    if (!Array.isArray(list)) return [];
-    return list
-      .filter((n) => n && typeof n.title === "string" && n.title.trim())
-      .slice(0, 12)
-      .map((n) => ({ icon: typeof n.icon === "string" ? n.icon : "sparkles", title: n.title.trim(), text: typeof n.text === "string" ? n.text : "" }));
+    releases = JSON.parse(readFile());
   } catch {
     return [];
   }
+  if (!releases || typeof releases !== "object" || Array.isArray(releases)) return [];
+  const codes = Object.keys(releases)
+    .map(Number)
+    .filter((code) => Number.isInteger(code) && code > installedCode && code <= latest)
+    .sort((a, b) => b - a);
+  const lines = [];
+  for (const code of codes) {
+    const list = Array.isArray(releases[String(code)]) ? releases[String(code)] : [];
+    for (const n of list) {
+      if (!n || typeof n.title !== "string" || !n.title.trim()) continue;
+      lines.push({ icon: typeof n.icon === "string" ? n.icon : "sparkles", title: n.title.trim(), text: typeof n.text === "string" ? n.text : "" });
+    }
+  }
+  return lines.slice(0, 12);
 }
 
 /** The newest version code: the environment's, else app.json's, else the fallback. */
@@ -57,7 +69,7 @@ function updateFor(installedCode, latest = LATEST_VERSION_CODE) {
     if (code < MIN_VERSION_CODE) update = "required";
     else if (code < latest) update = "optional";
   }
-  return { update, latest, storeUrl: STORE_URL, notes: update === "none" ? [] : whatsNew() };
+  return { update, latest, storeUrl: STORE_URL, notes: update === "none" ? [] : whatsNew(undefined, code, latest) };
 }
 
 module.exports = { updateFor, latestVersionCode, whatsNew, LATEST_VERSION_CODE, MIN_VERSION_CODE, STORE_URL };

@@ -154,7 +154,7 @@ export function HomeScreen({
       <SafeAreaView
         style={{
           flex: 1,
-          backgroundColor: palette.paperBase,
+          backgroundColor: palette.paper,
           paddingLeft: navInset.paddingLeft,
         }}
       >
@@ -165,7 +165,7 @@ export function HomeScreen({
             maxWidth: isDesktopHome ? DESKTOP_MAX_WIDTH : MAX_WIDTH,
             alignSelf: "center",
             paddingHorizontal: 20,
-            backgroundColor: palette.paperBase,
+            backgroundColor: palette.paper,
           }}
         >
             {/* Header */}

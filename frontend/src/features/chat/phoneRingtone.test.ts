@@ -84,13 +84,24 @@ describe("calls ring like WhatsApp: the phone's own ringtone and volume", () => 
   });
 });
 
-describe("a volume key silences a ringing call, the notification stays", () => {
-  it("the ringer watches the volume while it rings and stops the sound when it changes", () => {
+describe("a volume key or the power key silences a ringing call, the notification stays", () => {
+  it("the ringer watches the volume and the screen while it rings, and stops the sound on either", () => {
     const code = read(ringer + "Ringer.kt");
     expect(code).toContain('private const val VOLUME_CHANGED = "android.media.VOLUME_CHANGED_ACTION"');
-    expect(code).toContain("watchVolume(app)");
-    expect(code).toContain("if (intent.action == VOLUME_CHANGED) silence()");
+    expect(code).toContain("watchButtons(app)");
+    expect(code).not.toContain("watchVolume");
+    expect(code).toContain("VOLUME_CHANGED, Intent.ACTION_SCREEN_OFF -> silence()");
+    expect(code).toContain("Intent.ACTION_SCREEN_ON -> if (SystemClock.elapsedRealtime() - ringingSince > SCREEN_ON_GRACE_MS) silence()");
+    expect(code).toContain("addAction(Intent.ACTION_SCREEN_OFF)");
     expect(code).toContain("fun silence() {");
+  });
+
+  it("silencing leaves the call notification alone: only the sound and buzz stop", () => {
+    const code = read(ringer + "Ringer.kt");
+    const body = code.slice(code.indexOf("fun silence() {"), code.indexOf("fun silence() {") + 80);
+    expect(body).toContain("stop()");
+    expect(body).not.toContain("NotificationManager");
+    expect(read(ringer + "CallRingService.kt")).toContain("setOngoing(true)");
   });
 
   it("asks once, on Android 14 and later, for full-screen calls so the screen lights up on the lock screen", () => {
