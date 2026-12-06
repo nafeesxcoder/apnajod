@@ -38,7 +38,7 @@
       "node": "22.14.0",
       "distribution": "store",
       "channel": "production",
-      "autoIncrement": true,
+      "autoIncrement": false,
       "env": {
         "APP_VARIANT": "production",
         "EXPO_PUBLIC_APP_ENV": "production",
