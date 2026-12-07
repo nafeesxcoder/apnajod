@@ -1443,6 +1443,12 @@ function MilaanApp() {
         window.removeEventListener("online", onWake);
     };
   }, [accessToken]);
+  // Chrome and Edge offer "Install" only for a page with a service worker, and a
+  // visitor is not signed in yet. Register it for everyone; push is set up below.
+  useEffect(() => {
+    if (Platform.OS !== "web" || typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
+    navigator.serviceWorker.register(WEB_WORKER_URL, { scope: WEB_WORKER_SCOPE }).catch(() => {});
+  }, []);
   useEffect(() => {
     if (!accessToken || Platform.OS !== "web") return;
     if (

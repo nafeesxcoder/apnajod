@@ -71,3 +71,7 @@ self.addEventListener("notificationclick", (event) => {
       }),
   );
 });
+
+// Chrome and Edge only offer "Install" for an app whose service worker has a
+// fetch handler. This one does nothing, so every request still goes to the network.
+self.addEventListener("fetch", () => {});

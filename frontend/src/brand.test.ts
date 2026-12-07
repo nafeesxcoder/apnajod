@@ -176,7 +176,9 @@ describe('the web shell in public/', () => {
       manifest.icons.some((i: { purpose?: string }) => i.purpose?.includes('maskable')),
     ).toBe(true);
     for (const icon of manifest.icons) {
-      const file = `public${icon.src}`;
+      // The web app is served under /app, so its icons are named /app/... while
+      // the files sit at the root of public/.
+      const file = `public${icon.src.replace(/^\/app\//, '/')}`;
       expect(() => statSync(file), `${file} missing`).not.toThrow();
     }
   });
