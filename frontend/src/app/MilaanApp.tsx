@@ -149,6 +149,7 @@ import {
 } from "../app/navigation/types";
 import { SplashScreen } from "../features/launch/screens/LaunchScreens";
 import { AccessWelcomeScreen } from "../features/access/screens/WelcomeScreen";
+import { asksForLogIn } from "../features/access/loginEntry";
 import {
   ForgotPasswordScreen,
   LogInScreen,
@@ -358,6 +359,9 @@ function getPreviewState(): PreviewState | undefined {
 }
 const showcasePreviewScreen = getPreviewScreen();
 const showcasePreviewState = getPreviewState();
+// The website's "Log in" button adds ?login=1: a signed-out visitor goes to the log-in form.
+const openLogInFromUrl =
+  Platform.OS === "web" && typeof window !== "undefined" && asksForLogIn(window.location.search);
 const googleCallbackData = getGoogleCallback();
 /** The sign-in pages: once signed in, the back button never goes back to them. */
 const AUTH_SCREENS = new Set<Screen>(["splash", "welcome", "signup", "login", "otp", "forgotPassword", "newPassword", "adminLogin"]);
@@ -1241,7 +1245,10 @@ function MilaanApp() {
              setScreen("adminLogin");
            } else {
           
-             setScreen(showcasePreviewScreen ?? nextScreen);
+             setScreen(
+               showcasePreviewScreen ??
+                 (nextScreen === "welcome" && openLogInFromUrl ? "login" : nextScreen),
+             );
            }
            setHydrated(true);
          }
