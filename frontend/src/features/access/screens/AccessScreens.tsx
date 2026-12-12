@@ -445,8 +445,7 @@ export function SignUpScreen({
               autoCorrect={false}
               autoComplete="username-new"
               maxLength={20}
-              placeholder="nafees_ahmad"
-              placeholderTextColor={colors.muted}
+              placeholder="username"
               selectionColor={colors.accent}
               style={[access.input, noWebOutline]}
             />
@@ -666,7 +665,7 @@ export function LogInScreen({
     setError("");
     setAppealToken(null);
     if (!identifier.trim()) {
-      setError("Enter your username, mobile number or email.");
+      setError("Enter your username.");
       return;
     }
     if (!password) {
@@ -695,21 +694,20 @@ export function LogInScreen({
   return (
     <AccessPage onBack={onBack}>
       <Wordmark />
-      <Heading title="Log in" body="Use your username, mobile number or email." />
+      <Heading title="Log in" body="Use your username." />
 
       <View style={access.stack}>
-        <AccessField label="Username, mobile number or email">
+        <AccessField label="Username">
           <View style={access.inputBox}>
             <TextInput
-              accessibilityLabel="Username, mobile number or email"
+              accessibilityLabel="Username"
               autoFocus
               value={identifier}
               onChangeText={setIdentifier}
               autoCapitalize="none"
               autoCorrect={false}
               autoComplete="username"
-              placeholder="nafees_ahmad"
-              placeholderTextColor={colors.muted}
+              placeholder="username"
               selectionColor={colors.accent}
               style={[access.input, noWebOutline]}
             />
@@ -845,8 +843,7 @@ export function ForgotPasswordScreen({
               onChangeText={setIdentifier}
               autoCapitalize="none"
               autoCorrect={false}
-              placeholder="nafees_ahmad"
-              placeholderTextColor={colors.muted}
+              placeholder="username"
               selectionColor={colors.accent}
               style={[access.input, noWebOutline]}
             />

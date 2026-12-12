@@ -18,6 +18,7 @@ import {
   BackHandler,
   Easing,
   Image,
+  Keyboard,
   KeyboardAvoidingView,
   Linking,
   PanResponder,
@@ -1282,6 +1283,20 @@ export function ChatScreen({
   // While the list is animating to the bottom itself, intermediate scroll
   // positions must not count as "the person scrolled away".
   const followingBottomUntil = useRef(0);
+  // On Android the window does not shrink for the keyboard: the composer is
+  // lifted over it, the message list gets shorter and keeps its scroll
+  // position, so the newest messages slid under the composer. When the
+  // person was at the bottom, bring the list back to the newest message.
+  useEffect(() => {
+    if (Platform.OS !== "android") return;
+    const shown = Keyboard.addListener("keyboardDidShow", () => {
+      if (Date.now() < holdAutoScrollUntil.current) return;
+      if (!nearBottomRef.current) return;
+      followingBottomUntil.current = Date.now() + 800;
+      messagesRef.current?.scrollToEnd({ animated: true });
+    });
+    return () => shown.remove();
+  }, []);
   const typingStopTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const restTypingActiveRef = useRef(false);
   const realtimeSession = useRef<MatchRealtimeSession | null>(null);
