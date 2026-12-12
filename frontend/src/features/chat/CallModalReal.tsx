@@ -708,13 +708,6 @@ export function CallModal({
                   ]}
                 />
               </View>
-              {engine.phase === "connected" && !bluetoothAvailable && (
-                <Text style={callStyles.echoTip}>
-                  {speakerOn
-                    ? "On speaker. Hearing an echo? Use earphones or switch to phone."
-                    : "Hearing an echo? Earphones stop it completely."}
-                </Text>
-              )}
               {(engine.phase === "permission-error" ||
                 engine.phase === "unsupported") && (
                 <View style={callStyles.permissionCard}>

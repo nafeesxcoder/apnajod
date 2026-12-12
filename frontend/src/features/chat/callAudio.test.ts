@@ -20,9 +20,9 @@ describe("call audio", () => {
     expect(modal).not.toContain(": 0.06");
   });
 
-  it("labels the speaker button and offers the earphone tip", () => {
+  it("labels the speaker button and shows no echo tip on the call screen", () => {
     expect(modal).toContain("Phone mode. Switch to speaker");
-    expect(modal).toContain("Earphones stop it completely.");
+    expect(modal).not.toContain("Hearing an echo?");
   });
 
   it("turns echo cancellation back on when the browser left it off", async () => {

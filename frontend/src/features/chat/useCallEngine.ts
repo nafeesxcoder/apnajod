@@ -465,7 +465,9 @@ export function useCallEngine({
           pc.connectionState === "failed" ||
           pc.connectionState === "closed"
         ) {
-          finish("connection-lost");
+          // Tell the server and the other phone too; finish() alone leaves
+          // the call "accepted" on the server and the other side stuck.
+          hangUp("connection-lost");
         }
       };
 
