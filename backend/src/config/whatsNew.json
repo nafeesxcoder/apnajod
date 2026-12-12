@@ -13,5 +13,9 @@
   "15": [
     { "icon": "chatbubbles", "title": "Newest messages stay in view", "text": "With the keyboard open, the latest messages stay above the message box." },
     { "icon": "person", "title": "Log in with your username", "text": "The log-in screen asks for your username only." }
+  ],
+  "16": [
+    { "icon": "call", "title": "Call buttons move", "text": "Reply, Decline and Accept pop up one after another when a call comes in." },
+    { "icon": "arrow-up", "title": "Back no longer cuts a call", "text": "The back button closes the quick-reply list instead of ending the call." }
   ]
 }

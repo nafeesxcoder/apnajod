@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Platform, Pressable, Text, Vibration, View } from "react-native";
+import { Animated, Easing, PanResponder, Platform, Pressable, Text, Vibration, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -32,26 +32,118 @@ const REPLIES = [
 
 const ACCEPT_GREEN = "#1FA971";
 const DECLINE_RED = "#E5484D";
+const SWIPE_UP_PX = 70;
+/** The button follows the finger only this far up, so it never flies to the top of the screen. */
+const SWIPE_MAX_DRAG_PX = 90;
 
+/**
+ * One call button. The button itself pops up and down. Accept and Decline
+ * can also be swiped up (past SWIPE_UP_PX) to do the same as a tap.
+ */
 function CallButton({
   icon,
   label,
   color,
   hangUp,
   onPress,
+  onSwipeUp,
+  delay = 0,
 }: {
   icon: keyof typeof Ionicons.glyphMap;
   label: string;
   color: string;
   hangUp?: boolean;
   onPress: () => void;
+  onSwipeUp?: () => void;
+  /** Ms before this button starts bobbing, so the three rise one after another like a wave. */
+  delay?: number;
 }) {
+  const swipe = !!onSwipeUp;
+  const drag = useRef(new Animated.Value(0)).current;
+  const bob = useRef(new Animated.Value(0)).current;
+  const swipeUpRef = useRef(onSwipeUp);
+
+  useEffect(() => {
+    swipeUpRef.current = onSwipeUp;
+  }, [onSwipeUp]);
+
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(bob, { toValue: 1, duration: 700, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
+        Animated.timing(bob, { toValue: 0, duration: 700, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
+      ]),
+    );
+    const wave = Animated.sequence([Animated.delay(delay), loop]);
+    wave.start();
+    return () => wave.stop();
+  }, [bob, delay]);
+
+  const pressRef = useRef(onPress);
+  useEffect(() => {
+    pressRef.current = onPress;
+  }, [onPress]);
+
+  // Accept and Decline: one PanResponder owns the whole touch, so a tap and a swipe up never fight over it.
+  const [pan] = useState(() =>
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: () => true,
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderMove: (_event, gesture) => {
+        drag.setValue(Math.max(-SWIPE_MAX_DRAG_PX, Math.min(0, gesture.dy)));
+      },
+      onPanResponderRelease: (_event, gesture) => {
+        if (-gesture.dy >= SWIPE_UP_PX) {
+          swipeUpRef.current?.();
+          return;
+        }
+        Animated.spring(drag, { toValue: 0, bounciness: 0, useNativeDriver: true }).start();
+        if (Math.abs(gesture.dx) < 12 && Math.abs(gesture.dy) < 12) pressRef.current();
+      },
+      onPanResponderTerminate: () => {
+        Animated.spring(drag, { toValue: 0, bounciness: 0, useNativeDriver: true }).start();
+      },
+    }),
+  );
+
+  const face = (
+    <>
+      <Animated.View style={{ transform: [{ translateY: drag }] }}>
+        <Animated.View
+          style={{
+            width: 74,
+            height: 74,
+            borderRadius: 37,
+            backgroundColor: color,
+            alignItems: "center",
+            justifyContent: "center",
+            transform: [{ translateY: bob.interpolate({ inputRange: [0, 1], outputRange: [0, -10] }) }],
+          }}
+        >
+          <Ionicons name={icon} size={30} color="#FFFFFF" style={hangUp ? { transform: [{ rotate: "135deg" }] } : undefined} />
+        </Animated.View>
+      </Animated.View>
+      <Text style={{ fontFamily: fonts.bodySemi, fontSize: 14, color: "#FFFFFF" }}>{label}</Text>
+    </>
+  );
+
+  if (swipe) {
+    return (
+      <View
+        accessible
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        style={{ alignItems: "center", gap: 8 }}
+        {...pan.panHandlers}
+      >
+        {face}
+      </View>
+    );
+  }
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={{ alignItems: "center", gap: 8 }}>
-      <View style={{ width: 74, height: 74, borderRadius: 37, backgroundColor: color, alignItems: "center", justifyContent: "center" }}>
-        <Ionicons name={icon} size={30} color="#FFFFFF" style={hangUp ? { transform: [{ rotate: "135deg" }] } : undefined} />
-      </View>
-      <Text style={{ fontFamily: fonts.bodySemi, fontSize: 14, color: "#FFFFFF" }}>{label}</Text>
+      {face}
     </Pressable>
   );
 }
@@ -64,7 +156,8 @@ function CallButton({
 export function IncomingCallHost({ accessToken }: { accessToken: string }) {
   const [incoming, setIncoming] = useState<Incoming | null>(null);
   const [replyOpen, setReplyOpen] = useState(false);
-  const autoAcceptRef = useRef(false);
+  // Set only for the call a notification said to accept. Tied to that call's id, so a stale notification can't accept a later call.
+  const autoAcceptCallIdRef = useRef<string | null>(null);
   const acceptRef = useRef<() => void>(() => undefined);
   const session = useCallSession();
   const insets = useSafeAreaInsets();
@@ -115,7 +208,7 @@ export function IncomingCallHost({ accessToken }: { accessToken: string }) {
   useEffect(
     () =>
       onShowIncomingCall((payload) => {
-        if (payload.autoAccept) autoAcceptRef.current = true;
+        if (payload.autoAccept) autoAcceptCallIdRef.current = payload.callId;
         setIncoming((current) =>
           current?.id === payload.callId
             ? current
@@ -128,7 +221,7 @@ export function IncomingCallHost({ accessToken }: { accessToken: string }) {
   useEffect(() => {
     if (!incomingId || busy) return;
     // Accept chosen on the notification: picked up at once, no ringing.
-    if (autoAcceptRef.current) {
+    if (autoAcceptCallIdRef.current === incomingId) {
       callRinger?.stopRing();
       return;
     }
@@ -156,8 +249,8 @@ export function IncomingCallHost({ accessToken }: { accessToken: string }) {
   }, [incomingId, busy]);
 
   useEffect(() => {
-    if (!incomingId || busy || !autoAcceptRef.current) return;
-    autoAcceptRef.current = false;
+    if (!incomingId || busy || autoAcceptCallIdRef.current !== incomingId) return;
+    autoAcceptCallIdRef.current = null;
     acceptRef.current();
   }, [incomingId, busy]);
 
@@ -211,7 +304,10 @@ export function IncomingCallHost({ accessToken }: { accessToken: string }) {
       transparent={false}
       animationType="slide"
       presentationStyle="fullScreen"
-      onRequestClose={() => decline()}
+      onRequestClose={() => {
+        // Android back closes the reply list first; it never cuts the call by itself.
+        if (replyOpen) setReplyOpen(false);
+      }}
     >
       <LinearGradient
         colors={["#B0245F", "#1E1B4B"]}
@@ -281,9 +377,25 @@ export function IncomingCallHost({ accessToken }: { accessToken: string }) {
             label="Reply"
             color="rgba(255,255,255,0.22)"
             onPress={() => setReplyOpen((open) => !open)}
+            delay={0}
           />
-          <CallButton icon="call" label="Decline" color={DECLINE_RED} hangUp onPress={() => decline()} />
-          <CallButton icon={incoming.mode === "video" ? "videocam" : "call"} label="Accept" color={ACCEPT_GREEN} onPress={accept} />
+          <CallButton
+            icon="call"
+            label="Decline"
+            color={DECLINE_RED}
+            hangUp
+            onPress={() => decline()}
+            onSwipeUp={() => decline()}
+            delay={220}
+          />
+          <CallButton
+            icon={incoming.mode === "video" ? "videocam" : "call"}
+            label="Accept"
+            color={ACCEPT_GREEN}
+            onPress={accept}
+            onSwipeUp={accept}
+            delay={440}
+          />
         </View>
       </LinearGradient>
     </Modal>
