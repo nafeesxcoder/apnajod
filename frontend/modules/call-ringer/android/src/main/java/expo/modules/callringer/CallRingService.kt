@@ -14,11 +14,13 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 
 /**
- * An incoming call while the app is closed: shows the call notification (Accept,
- * Decline) and rings the phone's own ringtone itself. Tapping it, or the full screen
+ * An incoming call while the app is closed: posts the call notification (Accept,
+ * Decline) and rings the phone's own ringtone itself. The call notification is a
+ * normal one, so it pops up on the screen like any call; swiping it away keeps it in
+ * the notification shade while the call keeps ringing. Tapping it, or the full screen
  * when the phone allows it, opens the app on its own call screen, where the call is
- * answered or turned down. Stops when the call is
- * answered or turned down, or after a minute.
+ * answered or turned down. Stops when the call is answered or turned down, or after
+ * a minute.
  */
 class CallRingService : Service() {
   override fun onBind(intent: Intent?): IBinder? = null
@@ -29,17 +31,20 @@ class CallRingService : Service() {
       return START_NOT_STICKY
     }
     val call = intent ?: return START_NOT_STICKY
-    val notification = buildNotification(call)
+    createChannels()
+    // A foreground service must show some notification to keep ringing alive. That one
+    // is quiet and hidden; the call itself is posted separately, as a normal notification.
     try {
       if (Build.VERSION.SDK_INT >= 34) {
-        startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SHORT_SERVICE)
+        startForeground(NOTIFICATION_ID, buildPlaceholder(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SHORT_SERVICE)
       } else {
-        startForeground(NOTIFICATION_ID, notification)
+        startForeground(NOTIFICATION_ID, buildPlaceholder())
       }
     } catch (e: Exception) {
-      // Not allowed to run in front here: show the call and ring anyway.
-      (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).notify(NOTIFICATION_ID, notification)
+      // Not allowed to run in front here: the call still shows and rings below.
     }
+    (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
+      .notify(CALL_NOTIFICATION_ID, buildCallNotification(call))
     Ringer.start(this)
     return START_NOT_STICKY
   }
@@ -56,21 +61,35 @@ class CallRingService : Service() {
 
   private fun finishRinging() {
     Ringer.stop()
-    (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(NOTIFICATION_ID)
+    cancelCallNotifications(this)
     if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE) else @Suppress("DEPRECATION") stopForeground(true)
     stopSelf()
   }
 
-  private fun buildNotification(call: Intent): Notification {
+  private fun createChannels() {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
     val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-      // Silent: Ringer plays the phone's ringtone (at the phone's ring volume).
-      val channel = NotificationChannel(CHANNEL, "Incoming call screen", NotificationManager.IMPORTANCE_HIGH)
-      channel.setSound(null, null)
-      channel.enableVibration(false)
-      channel.lockscreenVisibility = Notification.VISIBILITY_PUBLIC
-      manager.createNotificationChannel(channel)
-    }
+    // Silent: Ringer plays the phone's ringtone (at the phone's ring volume).
+    val channel = NotificationChannel(CHANNEL, "Incoming call screen", NotificationManager.IMPORTANCE_HIGH)
+    channel.setSound(null, null)
+    channel.enableVibration(false)
+    channel.lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+    manager.createNotificationChannel(channel)
+    val quiet = NotificationChannel(SERVICE_CHANNEL, "Calls in progress", NotificationManager.IMPORTANCE_MIN)
+    quiet.setShowBadge(false)
+    manager.createNotificationChannel(quiet)
+  }
+
+  /** The hidden notification the foreground service needs; it never pops up. */
+  private fun buildPlaceholder(): Notification =
+    NotificationCompat.Builder(this, SERVICE_CHANNEL)
+      .setSmallIcon(android.R.drawable.sym_call_incoming)
+      .setContentTitle("Incoming call")
+      .setPriority(NotificationCompat.PRIORITY_MIN)
+      .setOngoing(true)
+      .build()
+
+  private fun buildCallNotification(call: Intent): Notification {
     val callerName = call.getStringExtra(EXTRA_CALLER_NAME) ?: "Apnajoda"
     val video = call.getStringExtra(EXTRA_MODE) == "video"
     val screen = callScreen(call, "ring", 0)
@@ -83,7 +102,6 @@ class CallRingService : Service() {
       .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
       .setOngoing(true)
       .setAutoCancel(false)
-      .setSilent(true)
       .setFullScreenIntent(screen, true)
       .setContentIntent(screen)
       .addAction(0, "Decline", callScreen(call, "decline", 1))
@@ -100,7 +118,9 @@ class CallRingService : Service() {
 
   companion object {
     const val CHANNEL = "incoming_call_screen"
+    const val SERVICE_CHANNEL = "incoming_call_service"
     const val NOTIFICATION_ID = 4242
+    const val CALL_NOTIFICATION_ID = 4243
     const val ACTION_STOP = "expo.modules.callringer.STOP"
     const val EXTRA_CALL_ID = "callId"
     const val EXTRA_CALLER_ID = "callerId"
@@ -126,12 +146,18 @@ class CallRingService : Service() {
     /** The call was answered or turned down: stop ringing and remove the notification. */
     fun stop(context: Context) {
       Ringer.stop()
-      (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(NOTIFICATION_ID)
+      cancelCallNotifications(context)
       try {
         context.startService(Intent(context, CallRingService::class.java).setAction(ACTION_STOP))
       } catch (e: Exception) {
         // Not running: nothing to stop.
       }
+    }
+
+    private fun cancelCallNotifications(context: Context) {
+      val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+      manager.cancel(NOTIFICATION_ID)
+      manager.cancel(CALL_NOTIFICATION_ID)
     }
   }
 }

@@ -35,6 +35,16 @@ describe("calls ring like WhatsApp: the phone's own ringtone and volume", () => 
     expect(read("modules/call-ringer/android/src/main/AndroidManifest.xml")).toContain('android:foregroundServiceType="shortService"');
   });
 
+  it("the call is a normal notification that pops up; the foreground placeholder stays hidden", () => {
+    const service = read(ringer + "CallRingService.kt");
+    // A foreground notification never pops up and cannot take the full screen, so the call is posted on its own.
+    expect(service).toContain("notify(CALL_NOTIFICATION_ID, buildCallNotification(call))");
+    expect(service).toContain("startForeground(NOTIFICATION_ID, buildPlaceholder()");
+    expect(service).toContain("NotificationManager.IMPORTANCE_MIN");
+    expect(service).not.toContain("setSilent(true)");
+    expect(service).toContain("manager.cancel(CALL_NOTIFICATION_ID)");
+  });
+
   it("the call notification opens the app on its own call screen, not a separate native one", () => {
     const service = read(ringer + "CallRingService.kt");
     expect(service).toContain('val screen = callScreen(call, "ring", 0)');
