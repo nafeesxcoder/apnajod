@@ -9,5 +9,9 @@
     { "icon": "call", "title": "Silence a ringing call", "text": "Press a volume key or the lock button to stop the ringtone. The call notification stays on screen." },
     { "icon": "color-palette", "title": "A cleaner Home", "text": "A white background and story rings with a colour gradient, like a modern feed." },
     { "icon": "images", "title": "Flat posts", "text": "Posts sit on the page without boxes, so the feed is easier to scroll." }
+  ],
+  "15": [
+    { "icon": "chatbubbles", "title": "Newest messages stay in view", "text": "With the keyboard open, the latest messages stay above the message box." },
+    { "icon": "person", "title": "Log in with your username", "text": "The log-in screen asks for your username only." }
   ]
 }
