@@ -16,6 +16,7 @@ import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.util.Log
 
 /**
  * Rings an incoming call like WhatsApp: the phone's own ringtone, at the phone's
@@ -23,7 +24,12 @@ import android.os.VibratorManager
  * the app while it is open and by CallRingService when it is closed.
  */
 object Ringer {
+  private const val TAG = "ApnajodaRing"
   private const val VOLUME_CHANGED = "android.media.VOLUME_CHANGED_ACTION"
+  // Extras of the volume-changed broadcast. The SDK hides these names, so they are spelled out.
+  private const val EXTRA_VOLUME_STREAM_TYPE = "android.media.EXTRA_VOLUME_STREAM_TYPE"
+  private const val EXTRA_VOLUME_STREAM_VALUE = "android.media.EXTRA_VOLUME_STREAM_VALUE"
+  private const val EXTRA_PREV_VOLUME_STREAM_VALUE = "android.media.EXTRA_PREV_VOLUME_STREAM_VALUE"
   private const val MAX_RING_MS = 60_000L
   // The call itself lights the screen when it comes in, so a screen-on counts only after this.
   private const val SCREEN_ON_GRACE_MS = 3_000L
@@ -43,6 +49,7 @@ object Ringer {
     stop()
     val app = context.applicationContext
     val audio = app.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    Log.i(TAG, "start: ringerMode=${audio.ringerMode} ringVolume=${audio.getStreamVolume(AudioManager.STREAM_RING)}")
     when (audio.ringerMode) {
       AudioManager.RINGER_MODE_SILENT -> return
       AudioManager.RINGER_MODE_VIBRATE -> vibrate(app)
@@ -68,8 +75,9 @@ object Ringer {
     val receiver = object : BroadcastReceiver() {
       override fun onReceive(c: Context, intent: Intent) {
         when (intent.action) {
-          VOLUME_CHANGED, Intent.ACTION_SCREEN_OFF -> silence()
-          Intent.ACTION_SCREEN_ON -> if (SystemClock.elapsedRealtime() - ringingSince > SCREEN_ON_GRACE_MS) silence()
+          VOLUME_CHANGED -> if (ringVolumeChanged(intent)) silence("volume key")
+          Intent.ACTION_SCREEN_OFF -> silence("screen off")
+          Intent.ACTION_SCREEN_ON -> if (SystemClock.elapsedRealtime() - ringingSince > SCREEN_ON_GRACE_MS) silence("screen on")
         }
       }
     }
@@ -81,6 +89,15 @@ object Ringer {
       addAction(Intent.ACTION_SCREEN_ON)
     }
     ContextCompat.registerReceiver(context, receiver, keys, ContextCompat.RECEIVER_EXPORTED)
+  }
+
+  /**
+   * Only the ring volume itself changing (the volume keys while the phone rings). A media or
+   * notification volume change, which other apps cause at any time, must not silence a call.
+   */
+  private fun ringVolumeChanged(intent: Intent): Boolean {
+    if (intent.getIntExtra(EXTRA_VOLUME_STREAM_TYPE, -1) != AudioManager.STREAM_RING) return false
+    return intent.getIntExtra(EXTRA_VOLUME_STREAM_VALUE, -1) != intent.getIntExtra(EXTRA_PREV_VOLUME_STREAM_VALUE, -1)
   }
 
   private fun unwatchButtons() {
@@ -96,7 +113,8 @@ object Ringer {
 
   /** Stops the sound and the buzz now. The call notification itself is left alone. */
   @Synchronized
-  fun silence() {
+  fun silence(reason: String) {
+    Log.i(TAG, "silence: $reason")
     stop()
   }
 
@@ -117,11 +135,13 @@ object Ringer {
       mp.start()
       player = mp
     } catch (e: Exception) {
+      Log.w(TAG, "player failed, using the system ringtone: $e")
       mp.release()
       // The phone's file could not be read: its default ringtone instead.
       try {
         fallback = RingtoneManager.getRingtone(context, uri)?.also { it.play() }
       } catch (ignored: Exception) {
+        Log.w(TAG, "system ringtone failed too: $ignored")
       }
     }
   }

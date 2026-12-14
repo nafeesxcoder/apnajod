@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 
@@ -42,6 +43,7 @@ class CallRingService : Service() {
       }
     } catch (e: Exception) {
       // Not allowed to run in front here: the call still shows and rings below.
+      Log.w("ApnajodaRing", "startForeground refused: $e")
     }
     (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
       .notify(CALL_NOTIFICATION_ID, buildCallNotification(call))

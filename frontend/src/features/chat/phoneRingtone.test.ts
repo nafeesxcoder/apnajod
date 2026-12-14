@@ -100,15 +100,24 @@ describe("a volume key or the power key silences a ringing call, the notificatio
     expect(code).toContain('private const val VOLUME_CHANGED = "android.media.VOLUME_CHANGED_ACTION"');
     expect(code).toContain("watchButtons(app)");
     expect(code).not.toContain("watchVolume");
-    expect(code).toContain("VOLUME_CHANGED, Intent.ACTION_SCREEN_OFF -> silence()");
-    expect(code).toContain("Intent.ACTION_SCREEN_ON -> if (SystemClock.elapsedRealtime() - ringingSince > SCREEN_ON_GRACE_MS) silence()");
+    expect(code).toContain('VOLUME_CHANGED -> if (ringVolumeChanged(intent)) silence("volume key")');
+    expect(code).toContain('Intent.ACTION_SCREEN_OFF -> silence("screen off")');
+    expect(code).toContain('Intent.ACTION_SCREEN_ON -> if (SystemClock.elapsedRealtime() - ringingSince > SCREEN_ON_GRACE_MS) silence("screen on")');
     expect(code).toContain("addAction(Intent.ACTION_SCREEN_OFF)");
-    expect(code).toContain("fun silence() {");
+    expect(code).toContain("fun silence(reason: String) {");
+  });
+
+  it("only the ring volume itself silences a call: a media or notification volume change does not", () => {
+    const code = read(ringer + "Ringer.kt");
+    const body = code.slice(code.indexOf("private fun ringVolumeChanged"), code.indexOf("private fun unwatchButtons"));
+    expect(body).toContain("EXTRA_VOLUME_STREAM_TYPE, -1) != AudioManager.STREAM_RING) return false");
+    expect(body).toContain("EXTRA_VOLUME_STREAM_VALUE");
+    expect(body).toContain("EXTRA_PREV_VOLUME_STREAM_VALUE");
   });
 
   it("silencing leaves the call notification alone: only the sound and buzz stop", () => {
     const code = read(ringer + "Ringer.kt");
-    const body = code.slice(code.indexOf("fun silence() {"), code.indexOf("fun silence() {") + 80);
+    const body = code.slice(code.indexOf("fun silence(reason: String) {"), code.indexOf("fun silence(reason: String) {") + 160);
     expect(body).toContain("stop()");
     expect(body).not.toContain("NotificationManager");
     expect(read(ringer + "CallRingService.kt")).toContain("setOngoing(true)");
