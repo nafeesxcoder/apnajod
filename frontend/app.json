@@ -3,9 +3,7 @@
     "name": "Apnajoda",
     "slug": "apnajoda",
     "version": "1.0.0",
-    "runtimeVersion": {
-      "policy": "appVersion"
-    },
+    "runtimeVersion": "1.0.0",
     "updates": {
       "url": "https://u.expo.dev/87ac25e0-158f-40b7-8e89-7c0873bddee9",
       "checkAutomatically": "ON_LOAD",
@@ -48,9 +46,6 @@
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.READ_MEDIA_AUDIO"
       ]
-    },
-    "experiments": {
-      "baseUrl": "/app"
     },
     "web": {
       "bundler": "metro",
