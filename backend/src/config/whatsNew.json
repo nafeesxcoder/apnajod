@@ -17,5 +17,12 @@
   "16": [
     { "icon": "call", "title": "Call buttons move", "text": "Reply, Decline and Accept pop up one after another when a call comes in." },
     { "icon": "arrow-up", "title": "Back no longer cuts a call", "text": "The back button closes the quick-reply list instead of ending the call." }
+  ],
+  "17": [
+    { "icon": "albums", "title": "A feed made for you", "text": "Each person sees posts ranked for them, and the feed refreshes when you come back to the app." },
+    { "icon": "call", "title": "Only the ring volume silences a call", "text": "Changing the media or notification volume no longer stops a ringing call." },
+    { "icon": "return-up-back", "title": "Back goes home, then leaves", "text": "Tabs work like Instagram: Back returns to Home, and from Home it closes the app." },
+    { "icon": "phone-portrait", "title": "Full-screen calls", "text": "Until you allow it, the app asks once a day, so calls can light up your lock screen." },
+    { "icon": "time", "title": "Timed suspensions end by themselves", "text": "A suspension with an end time lifts on its own, and you are told when it ends." }
   ]
 }
