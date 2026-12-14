@@ -147,6 +147,7 @@ import {
   type PreviewState,
   type Screen,
 } from "../app/navigation/types";
+import { tabBackStack, tabRootScreens } from "../app/navigation/tabBack";
 import { SplashScreen } from "../features/launch/screens/LaunchScreens";
 import { AccessWelcomeScreen } from "../features/access/screens/WelcomeScreen";
 import { asksForLogIn } from "../features/access/loginEntry";
@@ -555,6 +556,8 @@ function MilaanApp() {
   // The phone app's own back stack (Android's back button).
   const nativeBackRef = useRef<Screen[]>([]);
   const isPoppingScreenRef = useRef(false);
+  // Set when a tab is chosen: navigateTo has already put that tab's back stack in place.
+  const tabSwitchRef = useRef(false);
   // The next screen change takes the place of the current screen in the
   // back stack instead of going on top (leaving Edit profile after Save, so
   // back does not reopen it).
@@ -613,6 +616,10 @@ function MilaanApp() {
   // first on their own.
   useEffect(() => {
     if (Platform.OS === "web") return;
+    if (tabSwitchRef.current) {
+      tabSwitchRef.current = false;
+      return;
+    }
     const last = nativeBackRef.current[nativeBackRef.current.length - 1];
     if (replaceScreenRef.current) {
       replaceScreenRef.current = false;
@@ -2097,6 +2104,12 @@ function MilaanApp() {
     return <View style={{ flex: 1, backgroundColor: colors.black }} />;
   const navigateTo = (target: Screen) => {
     if (target === "profileSetup" && Date.now() - leftEditAtRef.current < 800) return;
+    // Tabs are roots, like Instagram: choosing one replaces the back stack instead
+    // of piling on top, so Back never walks through the same tabs again.
+    if (Platform.OS !== "web" && tabRootScreens.has(target) && target !== screen) {
+      nativeBackRef.current = tabBackStack(target);
+      tabSwitchRef.current = true;
+    }
     setScreen(target);
   };
   // const openCoupleTool = (tool: Exclude<CoupleLaunchTool, null>) => {
