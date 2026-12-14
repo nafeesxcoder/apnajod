@@ -50,9 +50,9 @@ describe("Google Play's in-app updates", () => {
 
 describe("the update popup looks like an app update and says what is new", () => {
   const prompt = readFileSync(join(__dirname, "AppUpdatePrompt.tsx"), "utf8").replace(/\r\n/g, "\n");
-  it("shows the app's own round icon with a download badge", () => {
-    expect(prompt).toContain('require("../../../assets/icon-192.png")');
-    expect(prompt).toContain("style={{ width: 90, height: 90, borderRadius: 45 }}");
+  it("shows the app's mark with a download badge, using the asset the launch screen already shows", () => {
+    expect(prompt).toContain('require("../../../assets/apnajoda-mark.png")');
+    expect(prompt).toContain('style={{ width: 80, height: 80 }} resizeMode="contain"');
     expect(prompt).toContain('{required ? "Update required" : "Update Apnajoda"}');
   });
   it("lists What's new from the server, with a built-in list when it sends none", () => {

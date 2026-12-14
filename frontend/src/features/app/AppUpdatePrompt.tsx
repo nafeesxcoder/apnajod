@@ -34,7 +34,7 @@ const DISMISSED_KEY = "apnajoda.update.dismissed";
 const STORE_URL = "https://play.google.com/store/apps/details?id=com.apnajoda.app";
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const APP_ICON = require("../../../assets/icon-192.png");
+const APP_ICON = require("../../../assets/apnajoda-mark.png");
 
 /** What's new, when the server sends no list of its own. */
 const DEFAULT_NOTES: UpdateNote[] = [
@@ -335,7 +335,7 @@ export function AppUpdatePrompt() {
                     elevation: 12,
                   }}
                 >
-                  <Image source={APP_ICON} style={{ width: 90, height: 90, borderRadius: 45 }} accessibilityLabel="Apnajoda" />
+                  <Image source={APP_ICON} style={{ width: 80, height: 80 }} resizeMode="contain" accessibilityLabel="Apnajoda" />
                 </View>
                 <View
                   style={{
