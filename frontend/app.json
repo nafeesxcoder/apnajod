@@ -47,6 +47,9 @@
         "android.permission.READ_MEDIA_AUDIO"
       ]
     },
+    "experiments": {
+      "baseUrl": "/app"
+    },
     "web": {
       "bundler": "metro",
       "favicon": "./assets/favicon.png",
