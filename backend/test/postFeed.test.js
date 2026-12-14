@@ -32,10 +32,11 @@ test("leaves out blocks both ways, gone accounts and under-18s", () => {
 
 test("ranks the newest visible posts, spreads authors out, and pages by offset", () => {
   assert.match(feed, /ORDER BY p\.created_at DESC, p\.id DESC\s+LIMIT \$\{FEED_WINDOW\}/);
-  assert.ok(service.includes(String.raw`const CURSOR = /^o:\d{1,6}$/;`));
+  const ranking = fs.readFileSync(path.join(__dirname, "../src/utils/feedRanking.js"), "utf8");
+  assert.ok(ranking.includes(String.raw`const CURSOR = /^o:(\d{1,6})(?::(\d{13}))?$/;`));
   assert.match(service, /Math\.min\(30,/);
-  assert.match(service, /function rankFeed\(rows\)/);
-  assert.match(service, /row\.user_id !== last/);
+  assert.match(ranking, /function rankFeed\(rows, signals, now/);
+  assert.match(ranking, /row\.user_id !== last/);
 });
 
 test("the feed route comes before /:id", () => {

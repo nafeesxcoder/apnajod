@@ -29,14 +29,21 @@ export function PostsFeed({
   const [next, setNext] = useState<string | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "more" | "error">("loading");
   const busy = useRef(false);
+  // Every fresh start (the first page) supersedes the ones before it, so a pull to refresh
+  // always goes through and only the answer to the latest start is shown.
+  const latestStart = useRef(0);
 
   const load = useCallback(
     async (cursor: string | null) => {
-      if (!accessToken || busy.current) return;
-      busy.current = true;
+      if (!accessToken) return;
+      // Paging goes one page at a time; a fresh start is never held up by a page still loading.
+      if (cursor && busy.current) return;
+      const generation = cursor ? latestStart.current : ++latestStart.current;
+      if (cursor) busy.current = true;
       setState(cursor ? "more" : "loading");
       try {
         const page = await postApi.feed(accessToken, cursor);
+        if (generation !== latestStart.current) return;
         primePostSizes(page.posts.flatMap((post) => post.media ?? [post.media_url]));
         setPosts((current) => {
           if (!cursor) return page.posts;
@@ -46,9 +53,9 @@ export function PostsFeed({
         setNext(page.next);
         setState("ready");
       } catch {
-        setState("error");
+        if (generation === latestStart.current) setState("error");
       } finally {
-        busy.current = false;
+        if (cursor) busy.current = false;
       }
     },
     [accessToken],

@@ -147,16 +147,24 @@ async function resolveReportsAbout(reportedId, reviewStatus) {
  * working until the refresh happened to fail, and a harassment case is not
  * something to leave running.
  */
-async function setAccountStatus(userId, status) {
+/**
+ * `hours`: a suspension that lifts by itself after that many hours. Null (or no hours)
+ * keeps it until an admin restores the account.
+ */
+async function setAccountStatus(userId, status, hours = null) {
   if (!["active", "suspended"].includes(status)) {
     throw new Error(`Unknown account status: ${status}`);
   }
-  await query("UPDATE users SET status = ? WHERE id = ?", [status, userId]);
+  if (status === "suspended" && hours) {
+    await query("UPDATE users SET status = ?, suspended_until = DATE_ADD(NOW(6), INTERVAL ? HOUR) WHERE id = ?", [status, hours, userId]);
+  } else {
+    await query("UPDATE users SET status = ?, suspended_until = NULL WHERE id = ?", [status, userId]);
+  }
   forgetAccountStatus(userId);
   if (status === "suspended") {
     await sessionService.revokeAllSessions(userId);
   }
-  return { userId, status };
+  return { userId, status, hours: status === "suspended" ? hours : null };
 }
 
 /** The people you blocked, newest first, for the list with Unblock. */

@@ -6,12 +6,14 @@ import { Modal } from "../../components/BackModal";
 import { fonts, palette } from "../../theme";
 import { callRinger } from "../../../modules/call-ringer";
 
-/** Remembers that the member has been asked, so this is shown once. */
+/** The day the member was last asked; asked again each day until full-screen calls are allowed. */
 const ASKED_KEY = "apnajoda.fullscreen.asked";
+const today = () => new Date().toISOString().slice(0, 10);
 
 /**
  * On Android 14 and later a call lights the screen and shows over the lock screen only when
- * full-screen calls are allowed for the app. Asks once, and opens the phone's switch for it.
+ * full-screen calls are allowed for the app. Asks once a day until they are allowed, and opens
+ * the phone's switch for it.
  */
 export function FullScreenCallPrompt() {
   const [open, setOpen] = useState(false);
@@ -21,7 +23,7 @@ export function FullScreenCallPrompt() {
     let live = true;
     void (async () => {
       const asked = await AsyncStorage.getItem(ASKED_KEY).catch(() => null);
-      if (!live || asked) return;
+      if (!live || asked === today()) return;
       if (!callRinger.canUseFullScreen()) setOpen(true);
     })();
     return () => {

@@ -218,7 +218,9 @@ export const adminApi = {
   keepPost: (token: string, postId: string) => authFetch(`/admin/posts/${postId}/keep`, token, { method: "POST" }),
   resolveReport: (token: string, id: string, action: "actioned" | "dismissed") => authFetch(`/admin/reports/${id}/resolve`, token, { method: "POST", body: JSON.stringify({ action }) }),
   setUserRole: (token: string, id: string, role: "user" | "admin") => authFetch(`/admin/users/${id}/role`, token, { method: "POST", body: JSON.stringify({ role }) }),
-  banUser: (token: string, id: string) => authFetch(`/admin/users/${id}/ban`, token, { method: "POST" }),
+  // `hours`: suspend for that long (it lifts by itself); left out, until an admin restores the account.
+  banUser: (token: string, id: string, hours?: number) =>
+    authFetch(`/admin/users/${id}/ban`, token, { method: "POST", body: JSON.stringify({ hours: hours ?? null }) }),
   unbanUser: (token: string, id: string) => authFetch(`/admin/users/${id}/unban`, token, { method: "POST" }),
   getPass: (token: string, id: string) => authFetch(`/admin/users/${id}/pass`, token),
   givePass: (token: string, id: string, plan: string, months: number) =>

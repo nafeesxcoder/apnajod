@@ -9,6 +9,8 @@ const oauthService = require("../services/oauthService");
 const env = require("../config/env");
 const { normalizeIndianPhone } = require("../utils/otp");
 const appealService = require("../services/appealService");
+const { currentSuspension } = require("../services/suspensionService");
+const { suspendedMessage } = require("../utils/suspension");
 const twoFactorService = require("../services/twoFactorService");
 const { codeTargetFor, normalizeEmailEntry } = require("../services/codeTarget");
 // In-memory OAuth state store (swap for Redis in production / multi-instance deploys)
@@ -290,13 +292,15 @@ const login = asyncHandler(async (req, res) => {
 
   // Checked after the password so a wrong password and a suspension are
   // not distinguishable to someone guessing their way in.
-  if (user.status === "suspended") {
+  // A timed suspension that has run out lifts here, so the member can log in again.
+  const suspension = await currentSuspension(user.id);
+  if (suspension.suspended) {
     // No session, but a short-lived token that can only send an appeal,
     // so they can ask for a review from this screen.
     throw new ApiError(
       403,
-      "This account has been suspended. If you think this is a mistake, send us an appeal below.",
-      { code: "account_suspended", appealToken: appealService.signAppealToken(user.id) },
+      `${suspendedMessage(suspension.until)} If you think this is a mistake, send us an appeal below.`,
+      { code: "account_suspended", until: suspension.until, appealToken: appealService.signAppealToken(user.id) },
     );
   }
 

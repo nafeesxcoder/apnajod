@@ -43,7 +43,10 @@ module.exports = function withCallScreen(config) {
     }
 
     const app = manifest.application[0];
-    app.service = (app.service || []).filter((s) => !(s.$ && s.$["android:name"] === EXPO_SERVICE));
+    // Ours is added again on every prebuild, so drop the entry from the last one first.
+    app.service = (app.service || []).filter(
+      (s) => !(s.$ && [EXPO_SERVICE, ".CallMessagingService"].includes(s.$["android:name"])),
+    );
     // Expo's messaging service is replaced by ours, which extends it.
     app.service.push({ $: { "android:name": EXPO_SERVICE, "tools:node": "remove" } });
     app.service.push({

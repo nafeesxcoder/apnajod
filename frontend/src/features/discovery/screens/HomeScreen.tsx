@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  AppState,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -86,6 +87,17 @@ export function HomeScreen({
   const [feedReload, setFeedReload] = useState(0);
   const feedAskedAt = useRef(0);
   const feedScrollRef = useRef<ScrollView>(null);
+  // Back from the background, the feed starts again from the newest, so the post on top
+  // changes. Not when it was refreshed a minute ago.
+  const feedRefreshedAt = useRef(Date.now());
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state !== "active" || Date.now() - feedRefreshedAt.current < 60_000) return;
+      feedRefreshedAt.current = Date.now();
+      setFeedReload((n) => n + 1);
+    });
+    return () => sub.remove();
+  }, []);
   // Activity (likes, comments and mentions on your posts and stories) is the
   // Activity tab of Notifications; its count adds to the bell's. Checked on
   // open and every minute.
@@ -260,6 +272,7 @@ export function HomeScreen({
             <RefreshControl
               refreshing={loading}
               onRefresh={() => {
+                feedRefreshedAt.current = Date.now();
                 setFeedReload((n) => n + 1);
                 onRetryMatches();
               }}

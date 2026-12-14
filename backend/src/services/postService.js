@@ -3,6 +3,7 @@ const { query } = require("../config/db");
 const { cleanAspect, roundAspect } = require("../utils/postAspect");
 const { postAccess } = require("../utils/postAccess");
 const billingService = require("./billingService");
+const { rankFeed, parseFeedCursor } = require("../utils/feedRanking");
 
 /**
  * Posts: the photos a member adds to their profile over time, with a line of
@@ -131,53 +132,83 @@ async function getUserPosts(userId, viewerId = userId) {
 }
 
 const FEED_PAGE = 10;
-const CURSOR = /^o:\d{1,6}$/;
 /** How many recent visible posts the feed ranks before it pages through them. */
 const FEED_WINDOW = 300;
-/** A daily poster (this many posts in a week) gets their posts a little higher. */
-const DAILY_POSTS = 3;
-const DAILY_BOOST_MS = 12 * 60 * 60 * 1000;
 
 /**
- * The Home feed, newest first, like Instagram's: your own posts, every post
- * from a public account, and posts from the people you have matched with
- * (private or not). Never a blocked member's either way round, never a
- * deleted or deactivated account's, never an under-18 profile's.
- *
- * Paged by time: `before` is the `next` cursor from the previous page.
+ * What the ranking knows about these posts for this viewer: the likes and comments on
+ * each, how much the viewer has engaged with each author in the last 30 days, their
+ * matches, and how often they were shown each post before this feed started (`snapshot`).
+ * A signal that cannot be read counts as nothing, so the feed still loads.
  */
-/**
- * The Home feed, like Instagram's: the newest posts you may see, ranked so one
- * person's posts do not come one after another, and so people who post every
- * day are seen a little higher. Pages are offsets into that ranking.
- */
-function rankFeed(rows) {
-  const weekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
-  const perWeek = new Map();
-  for (const row of rows) {
-    if (new Date(row.created_at).getTime() >= weekAgo) {
-      perWeek.set(row.user_id, (perWeek.get(row.user_id) || 0) + 1);
-    }
+async function feedSignals(viewerId, rows, snapshot) {
+  const ids = rows.map((row) => row.id);
+  const authors = [...new Set(rows.map((row) => row.user_id))];
+  const none = () => [];
+  const [likes, comments, likedAuthors, commentedAuthors, matches, seen] = await Promise.all([
+    query(`SELECT post_id, COUNT(*) AS n FROM post_likes WHERE post_id IN (${marks(ids)}) GROUP BY post_id`, ids).catch(none),
+    query(`SELECT post_id, COUNT(*) AS n FROM post_comments WHERE post_id IN (${marks(ids)}) GROUP BY post_id`, ids).catch(none),
+    query(
+      `SELECT p.user_id, COUNT(*) AS n FROM post_likes pl JOIN posts p ON p.id = pl.post_id
+        WHERE pl.user_id = ? AND pl.created_at > NOW(6) - INTERVAL 30 DAY AND p.user_id IN (${marks(authors)})
+        GROUP BY p.user_id`,
+      [viewerId, ...authors],
+    ).catch(none),
+    query(
+      `SELECT p.user_id, COUNT(*) AS n FROM post_comments pc JOIN posts p ON p.id = pc.post_id
+        WHERE pc.user_id = ? AND pc.created_at > NOW(6) - INTERVAL 30 DAY AND p.user_id IN (${marks(authors)})
+        GROUP BY p.user_id`,
+      [viewerId, ...authors],
+    ).catch(none),
+    query("SELECT user_a_id, user_b_id FROM mutual_matches WHERE user_a_id = ? OR user_b_id = ?", [viewerId, viewerId]).catch(none),
+    query(`SELECT post_id, seen_count, seen_at FROM post_feed_views WHERE viewer_id = ? AND post_id IN (${marks(ids)})`, [
+      viewerId,
+      ...ids,
+    ]).catch(none),
+  ]);
+
+  const counts = (list) => new Map(list.map((row) => [row.post_id, Number(row.n)]));
+  // Liking an author's posts counts for a little, commenting on them for more; capped.
+  const affinity = new Map();
+  for (const row of likedAuthors) affinity.set(row.user_id, (affinity.get(row.user_id) || 0) + Math.min(15, 3 * Number(row.n)));
+  for (const row of commentedAuthors) {
+    affinity.set(row.user_id, Math.min(30, (affinity.get(row.user_id) || 0) + Math.min(15, 5 * Number(row.n))));
   }
-  const score = (row) =>
-    new Date(row.created_at).getTime() +
-    ((perWeek.get(row.user_id) || 0) >= DAILY_POSTS ? DAILY_BOOST_MS : 0);
-  const queue = [...rows].sort((a, b) => score(b) - score(a));
-  const ranked = [];
-  let last = null;
-  while (queue.length) {
-    // The best post whose author did not just post, or the best of what is left.
-    const index = Math.max(0, queue.findIndex((row) => row.user_id !== last));
-    const [row] = queue.splice(index, 1);
-    ranked.push(row);
-    last = row.user_id;
+  const matched = new Set(matches.map((row) => (row.user_a_id === viewerId ? row.user_b_id : row.user_a_id)));
+  // Only the views from before this feed started count, so paging through it stays steady.
+  const shown = new Map();
+  for (const row of seen) {
+    const last = new Date(row.seen_at).getTime();
+    if (last < snapshot) shown.set(row.post_id, { count: Number(row.seen_count), last });
   }
-  return ranked;
+  return { viewerId, likes: counts(likes), comments: counts(comments), affinity, matched, seen: shown };
 }
 
+/** Counts each post in the page as shown to this viewer. Losing the count only costs the ranking a little. */
+async function recordFeedViews(viewerId, posts) {
+  if (!posts.length) return;
+  try {
+    await query(
+      `INSERT INTO post_feed_views (viewer_id, post_id, seen_count, seen_at)
+       VALUES ${posts.map(() => "(?, ?, 1, NOW(6))").join(", ")}
+       ON DUPLICATE KEY UPDATE seen_count = seen_count + 1, seen_at = NOW(6)`,
+      posts.flatMap((post) => [viewerId, post.id]),
+    );
+  } catch {
+    // The feed still shows; it just cannot remember this page for next time.
+  }
+}
+
+/**
+ * The Home feed, like Instagram's: your own posts, every post from a public account,
+ * and posts from the people you have matched with (private or not). Never a blocked
+ * member's either way round, never a deleted or deactivated account's, never an
+ * under-18 profile's. Ranked for you (see feedScore). Pages are offsets into that
+ * ranking; the `next` cursor carries the time the ranking was taken, so the pages hold still.
+ */
 async function getFeed(viewerId, before = null, limit = FEED_PAGE) {
   const size = Math.min(30, Math.max(1, Number(limit) || FEED_PAGE));
-  const offset = typeof before === "string" && CURSOR.test(before) ? Number(before.slice(2)) : 0;
+  const { offset, snapshot } = parseFeedCursor(before);
   const rows = await query(
     `SELECT ${POST_COLUMNS}
        ${POST_FROM}
@@ -196,10 +227,13 @@ async function getFeed(viewerId, before = null, limit = FEED_PAGE) {
       LIMIT ${FEED_WINDOW}`,
     [viewerId, viewerId, viewerId, viewerId, viewerId, viewerId, viewerId],
   );
-  const ranked = rankFeed(rows);
+  if (!rows.length) return { posts: [], next: null };
+  const signals = await feedSignals(viewerId, rows, snapshot);
+  const ranked = rankFeed(rows, { ...signals, viewerId }, snapshot);
   const page = ranked.slice(offset, offset + size);
+  await recordFeedViews(viewerId, page);
   const posts = await decoratePosts(viewerId, page);
-  const next = offset + size < ranked.length ? `o:${offset + size}` : null;
+  const next = offset + size < ranked.length ? `o:${offset + size}:${snapshot}` : null;
   return { posts, next };
 }
 

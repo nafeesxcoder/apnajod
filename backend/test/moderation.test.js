@@ -35,7 +35,7 @@ function load() {
     exports: {
       query: async (sql, params) => {
         sent.push({ sql: sql.replace(/\s+/g, " ").trim(), params: params || [] });
-        if (/SELECT status FROM users/i.test(sql)) return [{ status: accountStatus }];
+        if (/SELECT status, suspended_until/i.test(sql)) return [{ status: accountStatus, suspended_until: null, expired: 0 }];
         return [];
       },
       pool: { end: async () => {} },

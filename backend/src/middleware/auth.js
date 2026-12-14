@@ -2,6 +2,8 @@ const { verifyAccessToken } = require('../utils/jwt');
 const { ApiError } = require('./errorHandler');
 const { query } = require('../config/db');
 const sessionService = require('../services/sessionService');
+const { currentSuspension } = require('../services/suspensionService');
+const { suspendedMessage } = require('../utils/suspension');
 
 // Backs the "last seen" feature: every authenticated request touches this
 // user's last_active_at, which other screens read to show "Last seen 5
@@ -47,17 +49,17 @@ function touchLastActive(userId) {
 const statusCache = new Map();
 const STATUS_TTL_MS = 30 * 1000;
 
-async function isSuspended(userId) {
+// The suspension as it stands (a timed one lifts itself once its time is up).
+async function suspensionOf(userId) {
   const cached = statusCache.get(userId);
-  if (cached && Date.now() - cached.at < STATUS_TTL_MS) return cached.suspended;
+  if (cached && Date.now() - cached.at < STATUS_TTL_MS) return cached.state;
   try {
-    const [account] = await query('SELECT status FROM users WHERE id = ?', [userId]);
-    const suspended = account?.status === 'suspended';
-    statusCache.set(userId, { suspended, at: Date.now() });
-    return suspended;
+    const state = await currentSuspension(userId);
+    statusCache.set(userId, { state, at: Date.now() });
+    return state;
   } catch {
     // A database hiccup must not lock everyone out.
-    return false;
+    return { suspended: false, until: null };
   }
 }
 
@@ -81,8 +83,9 @@ async function requireAuth(req, res, next) {
     return next(new ApiError(401, 'Invalid or expired access token'));
   }
 
-  if (await isSuspended(payload.sub)) {
-    return next(new ApiError(403, 'This account has been suspended.'));
+  const suspension = await suspensionOf(payload.sub);
+  if (suspension.suspended) {
+    return next(new ApiError(403, suspendedMessage(suspension.until)));
   }
 
   // A device signed out from "Where you're logged in" is refused at once, not at the access token's expiry.

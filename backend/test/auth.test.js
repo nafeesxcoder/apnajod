@@ -47,6 +47,14 @@ async function query(sql, params = []) {
     return db.users.filter((u) => u.id === params[0]).slice(0, 1);
   }
 
+  // A suspension is read on sign-in and on every request: none is set in these tests.
+  if (q.startsWith("SELECT status, suspended_until")) {
+    return db.users
+      .filter((u) => u.id === params[0])
+      .slice(0, 1)
+      .map((u) => ({ status: u.status, suspended_until: null, expired: 0 }));
+  }
+
   // ---- users: writes ----
   if (q.startsWith("INSERT INTO users")) {
     const [id, phone, phoneHash, email, emailHash, username, passwordHash, fullName, avatarUrl] = params;

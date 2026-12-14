@@ -32,8 +32,12 @@ const banUser = asyncHandler(async (req, res) => {
   const target = await userService.findUserById(req.params.id);
   if (!target) throw new ApiError(404, "User not found");
   if (target.role === "admin") throw new ApiError(400, "Remove admin access before suspending this account.");
-  await adminService.setAccountStatus(req.params.id, "suspended");
-  res.json({ ok: true });
+  // Optional: the hours it lasts (1 hour to 1 year). Left out, it lasts until an admin restores it.
+  const { parseSuspendHours } = require("../utils/suspension");
+  const picked = parseSuspendHours(req.body?.hours);
+  if (!picked.ok) throw new ApiError(400, "Choose 1 hour to 1 year, or leave it until you restore the account.");
+  await adminService.setAccountStatus(req.params.id, "suspended", picked.hours);
+  res.json({ ok: true, hours: picked.hours });
 });
 
 const unbanUser = asyncHandler(async (req, res) => {

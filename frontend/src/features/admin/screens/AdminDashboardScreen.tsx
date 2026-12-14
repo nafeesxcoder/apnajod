@@ -1052,6 +1052,7 @@ function UsersTab({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [passOpenId, setPassOpenId] = useState<string | null>(null);
   const [coinsOpenId, setCoinsOpenId] = useState<string | null>(null);
+  const [suspendOpenId, setSuspendOpenId] = useState<string | null>(null);
 
   const load = useCallback(
     async (q: string) => {
@@ -1078,13 +1079,14 @@ function UsersTab({
     return () => clearTimeout(t);
   }, [query, load]);
 
-  const toggleBan = async (user: any, banned: boolean) => {
+  const toggleBan = async (user: any, banned: boolean, hours?: number) => {
     const userId = String(user?.id || "");
     if (!userId) return;
     setBusyId(userId);
     try {
       if (banned) await adminApi.unbanUser(accessToken, userId);
-      else await adminApi.banUser(accessToken, userId);
+      else await adminApi.banUser(accessToken, userId, hours);
+      setSuspendOpenId(null);
       await load(query.trim());
     } catch (e) {
       setError(errText(e, "Action failed"));
@@ -1248,10 +1250,12 @@ function UsersTab({
                 />
                 {role !== "admin" && (
                   <SmallButton
-                    label={banned ? "Restore" : "Suspend"}
+                    label={banned ? "Restore" : suspendOpenId === userId ? "Close" : "Suspend"}
                     tone={banned ? "plain" : "danger"}
                     busy={busyId === userId}
-                    onPress={() => void toggleBan(u, banned)}
+                    onPress={() =>
+                      banned ? void toggleBan(u, true) : setSuspendOpenId(suspendOpenId === userId ? null : userId)
+                    }
                   />
                 )}
               </Card>
@@ -1263,6 +1267,9 @@ function UsersTab({
                 />
               )}
               {coinsOpenId === userId && <CoinsPanel accessToken={accessToken} userId={userId} />}
+              {suspendOpenId === userId && (
+                <SuspendPanel busy={busyId === userId} onChoose={(hours) => void toggleBan(u, false, hours)} />
+              )}
               </View>
             );
           })}
@@ -1490,6 +1497,46 @@ function CoinsPanel({ accessToken, userId }: { accessToken: string; userId: stri
         </View>
       )}
     </Card>
+  );
+}
+
+/** How long a suspension lasts. `undefined` is until an admin restores the account. */
+const SUSPEND_CHOICES: { label: string; hours: number | undefined }[] = [
+  { label: "1 day", hours: 24 },
+  { label: "3 days", hours: 72 },
+  { label: "7 days", hours: 168 },
+  { label: "30 days", hours: 720 },
+  { label: "Until I restore", hours: undefined },
+];
+
+/** Suspend for a set time (it lifts by itself), or until an admin restores the account. */
+function SuspendPanel({ busy, onChoose }: { busy: boolean; onChoose: (hours: number | undefined) => void }) {
+  return (
+    <View
+      style={{
+        flexDirection: "row",
+        flexWrap: "wrap",
+        gap: 8,
+        padding: 12,
+        backgroundColor: COLORS.card,
+        borderRadius: 10,
+        borderWidth: 1,
+        borderColor: COLORS.border,
+      }}
+    >
+      <Text style={{ width: "100%", color: COLORS.textMuted, fontSize: 13 }}>
+        Suspend for how long? It lifts by itself after the time you pick.
+      </Text>
+      {SUSPEND_CHOICES.map((choice) => (
+        <SmallButton
+          key={choice.label}
+          label={choice.label}
+          tone={choice.hours === undefined ? "danger" : "navy"}
+          busy={busy}
+          onPress={() => onChoose(choice.hours)}
+        />
+      ))}
+    </View>
   );
 }
 
