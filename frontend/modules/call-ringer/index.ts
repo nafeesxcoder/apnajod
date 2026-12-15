@@ -15,6 +15,8 @@ type CallRingerModule = {
   openAutostartSettings(): boolean;
   /** The call is over: the app stops showing over the lock screen (missing on builds before v13). */
   releaseLockScreen?(): void;
+  /** The phone is locked now (missing on older builds: a call then shows as a card, not the whole screen). */
+  isDeviceLocked?(): boolean;
 };
 
 export const callRinger: CallRingerModule | null =

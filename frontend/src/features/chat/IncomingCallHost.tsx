@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Animated, Easing, PanResponder, Platform, Pressable, Text, Vibration, View } from "react-native";
+import { Animated, BackHandler, Easing, PanResponder, Platform, Pressable, Text, Vibration, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -149,13 +149,101 @@ function CallButton({
 }
 
 /**
- * An incoming call, wherever you are in the app: a full-screen call screen
- * that rings, with Reply, Decline and Accept. Opening it from the call
- * notification (or tapping Accept there) goes through the same screen.
+ * A call while the phone is open: a floating card at the top, like a normal call. Accept or
+ * Decline right there, or Android back to put it away. It rings until it is answered.
+ */
+function IncomingBanner({
+  callerName,
+  mode,
+  top,
+  onAccept,
+  onDecline,
+}: {
+  callerName: string;
+  mode: "audio" | "video";
+  top: number;
+  onAccept: () => void;
+  onDecline: () => void;
+}) {
+  const slide = useRef(new Animated.Value(-120)).current;
+
+  useEffect(() => {
+    Animated.spring(slide, { toValue: 0, bounciness: 6, useNativeDriver: true }).start();
+  }, [slide]);
+
+  const initial = callerName.charAt(0).toUpperCase();
+  return (
+    <Animated.View
+      accessibilityRole="alert"
+      style={{
+        position: "absolute",
+        top,
+        left: 12,
+        right: 12,
+        zIndex: 999,
+        elevation: 12,
+        transform: [{ translateY: slide }],
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 12,
+        padding: 14,
+        borderRadius: 24,
+        backgroundColor: "#1E1B4B",
+      }}
+    >
+      <View
+        style={{
+          width: 52,
+          height: 52,
+          borderRadius: 26,
+          backgroundColor: "rgba(255,255,255,0.18)",
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        <Text style={{ fontFamily: fonts.display, fontSize: 24, color: "#FFFFFF" }}>{initial}</Text>
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text numberOfLines={1} style={{ fontFamily: fonts.bodyBold, fontSize: 16, color: "#FFFFFF" }}>
+          {callerName}
+        </Text>
+        <Text style={{ fontFamily: fonts.body, fontSize: 13, color: "#FBE3EE" }}>Incoming {mode} call</Text>
+      </View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Decline"
+        onPress={onDecline}
+        style={{ width: 52, height: 52, borderRadius: 26, backgroundColor: DECLINE_RED, alignItems: "center", justifyContent: "center" }}
+      >
+        <Ionicons name="call" size={24} color="#FFFFFF" style={{ transform: [{ rotate: "135deg" }] }} />
+      </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Accept"
+        onPress={onAccept}
+        style={{ width: 52, height: 52, borderRadius: 26, backgroundColor: ACCEPT_GREEN, alignItems: "center", justifyContent: "center" }}
+      >
+        <Ionicons name={mode === "video" ? "videocam" : "call"} size={24} color="#FFFFFF" />
+      </Pressable>
+    </Animated.View>
+  );
+}
+
+/**
+ * An incoming call, wherever you are in the app. With the phone locked it takes the
+ * whole screen (Reply, Decline, Accept); with the phone open it is a floating card like
+ * a normal call. Opening it from the call notification (or tapping Accept there) goes
+ * through the same place.
  */
 export function IncomingCallHost({ accessToken }: { accessToken: string }) {
   const [incoming, setIncoming] = useState<Incoming | null>(null);
   const [replyOpen, setReplyOpen] = useState(false);
+  // Back put the call away: it stays away (the call keeps ringing in its notification) until that notification is tapped again.
+  const [hiddenId, setHiddenId] = useState<string | null>(null);
+  // The call that opened from a notification while the phone was locked: it takes the whole screen.
+  const [fullScreenId, setFullScreenId] = useState<string | null>(null);
+  // Calls answered or turned down here: never shown again, even while the server still reports them for a moment.
+  const handledRef = useRef(new Set<string>());
   // Set only for the call a notification said to accept. Tied to that call's id, so a stale notification can't accept a later call.
   const autoAcceptCallIdRef = useRef<string | null>(null);
   const acceptRef = useRef<() => void>(() => undefined);
@@ -173,7 +261,7 @@ export function IncomingCallHost({ accessToken }: { accessToken: string }) {
         .getIncoming(accessToken)
         .then((call) => {
           if (!active) return;
-          if (!call) {
+          if (!call || handledRef.current.has(call.id)) {
             setIncoming(null);
             return;
           }
@@ -208,7 +296,12 @@ export function IncomingCallHost({ accessToken }: { accessToken: string }) {
   useEffect(
     () =>
       onShowIncomingCall((payload) => {
+        // A notification for a call already answered or turned down is stale: nothing to show.
+        if (handledRef.current.has(payload.callId)) return;
         if (payload.autoAccept) autoAcceptCallIdRef.current = payload.callId;
+        // The notification (tapped, or its Accept) brings the call back. Locked phone: the whole screen.
+        setHiddenId(null);
+        setFullScreenId(callRinger?.isDeviceLocked?.() ? payload.callId : null);
         setIncoming((current) =>
           current?.id === payload.callId
             ? current
@@ -254,7 +347,19 @@ export function IncomingCallHost({ accessToken }: { accessToken: string }) {
     acceptRef.current();
   }, [incomingId, busy]);
 
-  if (!incoming || busy) return null;
+  const floating = !!incoming && !busy && hiddenId !== incoming.id && fullScreenId !== incoming.id;
+
+  // The floating card: Android back puts it away, before anything else gets the back press.
+  useEffect(() => {
+    if (!floating || !incomingId || Platform.OS === "web") return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      setHiddenId(incomingId);
+      return true;
+    });
+    return () => sub.remove();
+  }, [floating, incomingId]);
+
+  if (!incoming || busy || hiddenId === incoming.id) return null;
 
   const close = () => {
     setIncoming(null);
@@ -262,6 +367,7 @@ export function IncomingCallHost({ accessToken }: { accessToken: string }) {
   };
 
   const decline = (reply?: string) => {
+    handledRef.current.add(incoming.id);
     void callApi.respond(accessToken, incoming.id, false).catch(() => undefined);
     if (reply) {
       const message: ChatMessage = {
@@ -277,6 +383,7 @@ export function IncomingCallHost({ accessToken }: { accessToken: string }) {
   };
 
   const accept = () => {
+    handledRef.current.add(incoming.id);
     void callApi.respond(accessToken, incoming.id, true).catch(() => undefined);
     callSession.begin({
       mode: incoming.mode,
@@ -298,6 +405,18 @@ export function IncomingCallHost({ accessToken }: { accessToken: string }) {
   const callerName = incoming.callerName || "Someone";
   const initial = callerName.charAt(0).toUpperCase();
 
+  if (floating) {
+    return (
+      <IncomingBanner
+        callerName={callerName}
+        mode={incoming.mode}
+        top={insets.top + 8}
+        onAccept={accept}
+        onDecline={() => decline()}
+      />
+    );
+  }
+
   return (
     <Modal
       visible
@@ -305,8 +424,10 @@ export function IncomingCallHost({ accessToken }: { accessToken: string }) {
       animationType="slide"
       presentationStyle="fullScreen"
       onRequestClose={() => {
-        // Android back closes the reply list first; it never cuts the call by itself.
+        // Android back: the reply list closes first; then the call screen goes away. The call keeps
+        // ringing and stays in its notification, so it is answered from there. It never cuts the call.
         if (replyOpen) setReplyOpen(false);
+        else setHiddenId(incoming.id);
       }}
     >
       <LinearGradient

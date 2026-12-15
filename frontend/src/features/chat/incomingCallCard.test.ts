@@ -1,0 +1,82 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+
+const root = join(__dirname, "../../..");
+const read = (path: string) => readFileSync(join(root, path), "utf8").replace(/\r\n/g, "\n");
+const compact = (value: string) => value.replace(/\s+/g, "");
+const ringer = "modules/call-ringer/android/src/main/java/expo/modules/callringer/";
+
+describe("a put-away call stays away", () => {
+  const host = read("src/features/chat/IncomingCallHost.tsx");
+
+  it("Android back on the full screen closes the reply list first, then puts the call away", () => {
+    expect(host).toContain("if (replyOpen) setReplyOpen(false);");
+    expect(host).toContain("else setHiddenId(incoming.id);");
+  });
+
+  it("Android back on the floating card puts it away before the app's own back handling", () => {
+    expect(host).toContain('BackHandler.addEventListener("hardwareBackPress"');
+    expect(host).toContain("setHiddenId(incomingId);");
+    expect(host).toContain("return true;");
+  });
+
+  it("a call answered or turned down is remembered, so a poll or a stale notification cannot bring it back", () => {
+    expect(host.match(/handledRef\.current\.add\(incoming\.id\);/g)).toHaveLength(2);
+    expect(compact(host)).toContain("if(!call||handledRef.current.has(call.id)){");
+    expect(compact(host)).toContain("if(handledRef.current.has(payload.callId))return;");
+  });
+
+  it("only a notification (a tap, or its Accept) brings a put-away call back", () => {
+    expect(host).toContain("setHiddenId(null);");
+    const poll = host.slice(host.indexOf("const check = () =>"), host.indexOf("const socket = getChatSocket();"));
+    expect(poll).not.toContain("setHiddenId");
+  });
+
+  it("a put-away call keeps ringing until it is answered: the ring is not stopped by putting it away", () => {
+    const ring = host.slice(host.indexOf("useEffect(() => {\n    if (!incomingId || busy) return;"));
+    expect(ring.slice(0, ring.indexOf("}, [incomingId, busy]);"))).not.toContain("setHiddenId");
+  });
+});
+
+describe("a call with the phone open is a floating card, like a normal call", () => {
+  const host = read("src/features/chat/IncomingCallHost.tsx");
+
+  it("the whole screen is used only for a call opened from its notification while the phone is locked", () => {
+    expect(host).toContain("setFullScreenId(callRinger?.isDeviceLocked?.() ? payload.callId : null);");
+    expect(host).toContain("const floating = !!incoming && !busy && hiddenId !== incoming.id && fullScreenId !== incoming.id;");
+    expect(host).toContain('presentationStyle="fullScreen"');
+  });
+
+  it("the card has Accept and Decline, and is used instead of the full screen when the phone is open", () => {
+    expect(host).toContain("function IncomingBanner(");
+    expect(host).toContain('accessibilityLabel="Accept"');
+    expect(host).toContain('accessibilityLabel="Decline"');
+    expect(host).toContain("if (floating) {");
+  });
+
+  it("the native side can say whether the phone is locked, and an older build just shows the card", () => {
+    const module = read(ringer + "CallRingerModule.kt");
+    expect(module).toContain('Function("isDeviceLocked")');
+    expect(module).toContain("(context.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked");
+    expect(read("modules/call-ringer/index.ts")).toContain("isDeviceLocked?(): boolean;");
+  });
+});
+
+describe("the phone's own ringtone, the system default or the one chosen in its sound settings", () => {
+  it("rings the phone's actual ringtone, falling back to the default, then the phone's ringtone player", () => {
+    const code = read(ringer + "Ringer.kt");
+    expect(code).toContain("RingtoneManager.getActualDefaultRingtoneUri(context, RingtoneManager.TYPE_RINGTONE)");
+    expect(code).toContain("?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)");
+    expect(code).toContain("playWithSystem(context, uri)");
+    expect(code).toContain("mp.isLooping = true");
+  });
+});
+
+describe("the once-a-day full-screen prompt", () => {
+  it("remembers the day it was asked, so it is asked once a day and not on every launch", () => {
+    const prompt = read("src/features/app/FullScreenCallPrompt.tsx");
+    expect(prompt).toContain("void AsyncStorage.setItem(ASKED_KEY, today())");
+    expect(prompt).toContain("if (!live || asked === today()) return;");
+  });
+});

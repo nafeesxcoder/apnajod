@@ -35,7 +35,7 @@ export function FullScreenCallPrompt() {
 
   const close = () => {
     setOpen(false);
-    void AsyncStorage.setItem(ASKED_KEY, "1").catch(() => undefined);
+    void AsyncStorage.setItem(ASKED_KEY, today()).catch(() => undefined);
   };
 
   return (

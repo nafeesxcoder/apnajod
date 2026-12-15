@@ -1,6 +1,7 @@
 package expo.modules.callringer
 
 import android.app.NotificationManager
+import android.app.KeyguardManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -31,6 +32,11 @@ class CallRingerModule : Module() {
     /** Stops ringing, and any call notification and ringing service from a push. */
     Function("stopRing") {
       CallRingService.stop(context)
+    }
+
+    /** Whether the phone is locked now: a call opened from its notification then takes the whole screen. */
+    Function("isDeviceLocked") {
+      (context.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked
     }
 
     /** The call is over: the app no longer shows over the lock screen. */

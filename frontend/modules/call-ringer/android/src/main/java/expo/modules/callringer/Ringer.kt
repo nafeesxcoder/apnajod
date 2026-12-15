@@ -9,6 +9,7 @@ import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.RingtoneManager
+import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -31,6 +32,8 @@ object Ringer {
   private const val EXTRA_VOLUME_STREAM_VALUE = "android.media.EXTRA_VOLUME_STREAM_VALUE"
   private const val EXTRA_PREV_VOLUME_STREAM_VALUE = "android.media.EXTRA_PREV_VOLUME_STREAM_VALUE"
   private const val MAX_RING_MS = 60_000L
+  // Before Android 9 a ringtone plays once: it is started again this often while the call rings.
+  private const val REPLAY_MS = 4_000L
   // The call itself lights the screen when it comes in, so a screen-on counts only after this.
   private const val SCREEN_ON_GRACE_MS = 3_000L
   private val VIBRATION = longArrayOf(0, 1000, 1000)
@@ -118,9 +121,17 @@ object Ringer {
     stop()
   }
 
+  /**
+   * The phone's ringtone as the user set it in the phone's sound settings: the system
+   * default, or their own (custom) file. The actual one, not the settings alias, which
+   * some phones cannot play for a call.
+   */
+  private fun phoneRingtoneUri(context: Context): Uri? =
+    RingtoneManager.getActualDefaultRingtoneUri(context, RingtoneManager.TYPE_RINGTONE)
+      ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+
   private fun playRingtone(context: Context) {
-    // The settings address of the phone's ringtone: always readable, no storage permission.
-    val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE) ?: return
+    val uri = phoneRingtoneUri(context) ?: return
     val mp = MediaPlayer()
     try {
       mp.setAudioAttributes(
@@ -134,15 +145,37 @@ object Ringer {
       mp.prepare()
       mp.start()
       player = mp
+      Log.i(TAG, "ringing with $uri")
     } catch (e: Exception) {
-      Log.w(TAG, "player failed, using the system ringtone: $e")
+      Log.w(TAG, "player failed, using the phone's ringtone player: $e")
       mp.release()
-      // The phone's file could not be read: its default ringtone instead.
-      try {
-        fallback = RingtoneManager.getRingtone(context, uri)?.also { it.play() }
-      } catch (ignored: Exception) {
-        Log.w(TAG, "system ringtone failed too: $ignored")
+      playWithSystem(context, uri)
+    }
+  }
+
+  /** The phone's own ringtone player: the fallback, looping while the call rings. */
+  private fun playWithSystem(context: Context, uri: Uri) {
+    try {
+      val ringtone = RingtoneManager.getRingtone(context, uri) ?: return
+      if (Build.VERSION.SDK_INT >= 28) {
+        ringtone.isLooping = true
+      } else {
+        // Before Android 9 a ringtone plays once: start it again now and then while the call rings.
+        handler.removeCallbacks(replaySystem)
+        handler.post(replaySystem)
       }
+      ringtone.play()
+      fallback = ringtone
+      Log.i(TAG, "ringing with the phone's ringtone player: $uri")
+    } catch (ignored: Exception) {
+      Log.w(TAG, "system ringtone failed too: $ignored")
+    }
+  }
+
+  private val replaySystem = object : Runnable {
+    override fun run() {
+      fallback?.play()
+      handler.postDelayed(this, REPLAY_MS)
     }
   }
 
@@ -177,6 +210,7 @@ object Ringer {
   fun stop() {
     unwatchButtons()
     handler.removeCallbacks(stopLater)
+    handler.removeCallbacks(replaySystem)
     player?.let {
       try {
         it.stop()
