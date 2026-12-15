@@ -283,13 +283,22 @@ export function IncomingCallHost({ accessToken }: { accessToken: string }) {
 
     const socket = getChatSocket();
     const onSocketCall = () => check();
+    // The caller hung up: the call is over here too, at once (no waiting for the poll).
+    const onSocketEnded = (payload: { callId?: string } | null) => {
+      const callId = payload?.callId;
+      if (!callId) return;
+      handledRef.current.add(callId);
+      setIncoming((current) => (current?.id === callId ? null : current));
+    };
     socket?.on("call:incoming", onSocketCall);
+    socket?.on("call:ended", onSocketEnded);
     check();
     const timer = setInterval(check, 3000);
 
     return () => {
       active = false;
       socket?.off("call:incoming", onSocketCall);
+      socket?.off("call:ended", onSocketEnded);
       clearInterval(timer);
     };
   }, [accessToken]);

@@ -26,6 +26,12 @@ describe('an incoming call', () => {
     expect(compact(host)).toContain('setInterval(check,3000)');
   });
 
+  it('ends at once when the caller hangs up, instead of ringing on', () => {
+    expect(host).toContain('"call:ended"');
+    expect(compact(host)).toContain('handledRef.current.add(callId)');
+    expect(compact(host)).toContain('current?.id===callId?null:current');
+  });
+
   it('does not redirect to the caller\'s chat thread', () => {
     expect(app).not.toContain('handledCallRef');
     expect(app).not.toContain('"call:incoming"');

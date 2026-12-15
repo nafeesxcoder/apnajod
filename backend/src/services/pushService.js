@@ -130,8 +130,24 @@ function androidCallMessage(message) {
   return { to: message.to, data: message.data, priority: "high", ttl: 60 };
 }
 
+/**
+ * A call that ended (the caller hung up, or it was missed): data only, so the phone's
+ * call service stops ringing even while the app is closed. iPhones get no such push.
+ */
+function callEndedMessages(rows, payload) {
+  return rows
+    .filter((row) => row.platform !== "ios")
+    .map((row) => ({
+      to: row.token,
+      data: { type: "call_ended", callId: String(payload.callId) },
+      priority: "high",
+      ttl: 60,
+    }));
+}
+
 /** One message per phone. A call rings on the channel of that phone's own ringtone. */
 function messagesFor(rows, payload) {
+  if (payload?.type === "call_ended") return callEndedMessages(rows, payload);
   if (payload?.type !== "incoming_call") return expoMessages(rows.map((row) => row.token), payload);
   // The ringtone rides in the data, so the phone's call screen loops that one (the default when none).
   return rows.flatMap((row) =>
@@ -199,10 +215,19 @@ async function notifyUser(userId, payload) {
   }
 }
 
+/**
+ * Tells the callee's phone that a call is over, so it stops ringing. Only the app's
+ * own devices get it: a website push cannot stop a ringing phone.
+ */
+function notifyCallEnded(userId, callId) {
+  return notifyDevices(userId, { type: "call_ended", callId });
+}
+
 module.exports = {
   saveSubscription,
   removeSubscription,
   notifyUser,
+  notifyCallEnded,
   saveDeviceToken,
   callChannelFor,
   removeDeviceToken,

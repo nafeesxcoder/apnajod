@@ -12,7 +12,7 @@ const path = require("node:path");
  * had worked. The socket is the channel that is actually connected, so the
  * call goes there too.
  */
-function loadCallService({ emits, rows }) {
+function loadCallService({ emits, rows, pushes = [] }) {
   const original = Module.prototype.require;
   Module.prototype.require = function patched(id) {
     if (id === "../config/db") {
@@ -29,7 +29,14 @@ function loadCallService({ emits, rows }) {
         emitToUser: (userId, event, payload) => emits.push({ userId, event, payload }),
       };
     }
-    if (id === "./pushService") return { notifyUser: async () => undefined };
+    if (id === "./pushService") {
+      return {
+        notifyUser: async () => undefined,
+        notifyCallEnded: async (userId, callId) => {
+          pushes.push({ userId, callId });
+        },
+      };
+    }
     if (id === "./chatService") {
       return { assertParticipant: async (peerId, userId) => [userId, peerId] };
     }
@@ -98,4 +105,49 @@ test("hanging up tells the other side", async () => {
   const ended = emits.find((e) => e.event === "call:ended");
   assert.ok(ended, "the other side is left on a dead call");
   assert.strictEqual(ended.userId, "callee-1");
+});
+
+test("the caller hanging up also stops the callee's phone from ringing, even with the app closed", async () => {
+  const emits = [];
+  const pushes = [];
+  const service = loadCallService({
+    emits,
+    pushes,
+    rows: {
+      call: [
+        {
+          id: "c1",
+          caller_id: "caller-1",
+          callee_id: "callee-1",
+          status: "ringing",
+        },
+      ],
+    },
+  });
+  await service.endCall("c1", "caller-1", "hangup");
+
+  // The socket cannot reach a closed app, so the push is what stops its ringing.
+  assert.deepStrictEqual(pushes, [{ userId: "callee-1", callId: "c1" }]);
+});
+
+test("the callee hanging up does not push anything back at the caller", async () => {
+  const emits = [];
+  const pushes = [];
+  const service = loadCallService({
+    emits,
+    pushes,
+    rows: {
+      call: [
+        {
+          id: "c1",
+          caller_id: "caller-1",
+          callee_id: "callee-1",
+          status: "accepted",
+        },
+      ],
+    },
+  });
+  await service.endCall("c1", "callee-1", "hangup");
+
+  assert.deepStrictEqual(pushes, []);
 });

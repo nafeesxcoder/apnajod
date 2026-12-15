@@ -22,6 +22,13 @@ import expo.modules.notifications.service.ExpoFirebaseMessagingService
  */
 class CallMessagingService : ExpoFirebaseMessagingService() {
   override fun onMessageReceived(remoteMessage: RemoteMessage) {
+    // The caller hung up, or the call was missed: stop ringing and take the call down,
+    // even with the app closed (the socket cannot reach a closed app).
+    if (fields(remoteMessage.data)["type"] == "call_ended") {
+      CallRingService.stop(this)
+      Ringer.stop()
+      return
+    }
     val call = callData(remoteMessage.data)
     if (call == null) {
       super.onMessageReceived(remoteMessage)
@@ -48,6 +55,12 @@ class CallMessagingService : ExpoFirebaseMessagingService() {
    * top level, for a sender that puts them there).
    */
   private fun callData(data: Map<String, String>): Map<String, String>? {
+    val fields = fields(data)
+    return if (fields["type"] == "incoming_call") fields else null
+  }
+
+  /** Every field of the push, including those inside the JSON "body" (see callData). */
+  private fun fields(data: Map<String, String>): Map<String, String> {
     val fields = HashMap<String, String>(data)
     data["body"]?.let { raw ->
       try {
@@ -61,7 +74,7 @@ class CallMessagingService : ExpoFirebaseMessagingService() {
         // Not JSON: a plain body, so not one of our calls.
       }
     }
-    return if (fields["type"] == "incoming_call") fields else null
+    return fields
   }
 
   private fun showCallScreen(data: Map<String, String>) {

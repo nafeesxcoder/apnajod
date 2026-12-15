@@ -188,6 +188,11 @@ async function endCall(callId, userId, reason) {
     callId,
     reason: reason || "hangup",
   });
+  // The callee's phone may be closed and still ringing: the socket cannot reach it,
+  // so a data push tells its call service to stop.
+  if (other === call.callee_id) {
+    pushService.notifyCallEnded(other, callId).catch(() => undefined);
+  }
   return { id: callId, status: "ended" };
 }
 
