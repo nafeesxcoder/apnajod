@@ -99,7 +99,7 @@ import {
   persistUnmatch as persistUnmatchPreview,
   subscribePersistedChatMessages as subscribePersistedChatMessagesPreview,
 } from "./adapters/previewPersistence";
-import { chatApi } from "../api/chatApi";
+import { CHAT_PAGE_SIZE, chatApi } from "../api/chatApi";
 import {
   connectChatSocket,
   disconnectChatSocket,
@@ -814,6 +814,11 @@ function MilaanApp() {
   );
   const [chatMessages, setChatMessages] =
     useState<Record<string, ChatMessage[]>>(showcaseChatSeed);
+  // Older pages are fetched as the person scrolls up; a page that came back
+  // full may have more behind it.
+  const [chatHasOlder, setChatHasOlder] = useState<Record<string, boolean>>({});
+  const [chatLoadingOlder, setChatLoadingOlder] = useState<Record<string, boolean>>({});
+  const chatLoadingOlderRef = useRef(new Set<string>());
   const [chatDrafts, setChatDrafts] = useState<Record<string, string>>({});
   const [partnerPresence, setPartnerPresence] = useState<{
     online: boolean;
@@ -1623,10 +1628,14 @@ function MilaanApp() {
     const backendMatchId = conversationIdFor(conversationPartner);
     let active = true;
     void Promise.all([
-      fetchPersistedChatMessages(backendMatchId),
+      fetchPersistedChatMessages(backendMatchId, { limit: CHAT_PAGE_SIZE }),
       fetchPersistedRelationshipJourney(backendMatchId),
     ]).then(([messages, journeyData]) => {
       if (!active) return;
+      setChatHasOlder((current) => ({
+        ...current,
+        [matchId]: messages.length >= CHAT_PAGE_SIZE,
+      }));
       const journey =
         journeyData &&
         typeof journeyData === "object" &&
@@ -2120,10 +2129,48 @@ function MilaanApp() {
   //   setChatLaunchTool(tool);
   //   navigateTo("chat");
   // };
-  const fetchPersistedChatMessages = (conversationId: string) =>
+  const fetchPersistedChatMessages = (
+    conversationId: string,
+    page?: { limit: number; before?: number },
+  ) =>
     accessToken
-      ? chatApi.fetchMessages(accessToken, conversationId)
+      ? chatApi.fetchMessages(accessToken, conversationId, page)
       : fetchPersistedChatMessagesPreview(conversationId);
+  // Scrolling up in a chat fetches the page before the oldest message we have.
+  // One page at a time per chat, so a fast scroll does not send a burst.
+  const loadOlderChatMessages = () => {
+    const matchId = conversationPartner.id;
+    const oldest = (chatMessages[matchId] ?? [])[0];
+    if (
+      !accessToken ||
+      !oldest ||
+      !chatHasOlder[matchId] ||
+      chatLoadingOlderRef.current.has(matchId)
+    )
+      return;
+    chatLoadingOlderRef.current.add(matchId);
+    setChatLoadingOlder((current) => ({ ...current, [matchId]: true }));
+    void fetchPersistedChatMessages(conversationIdFor(conversationPartner), {
+      limit: CHAT_PAGE_SIZE,
+      before: oldest.createdAt,
+    })
+      .then((page) => {
+        setChatHasOlder((current) => ({
+          ...current,
+          [matchId]: page.length >= CHAT_PAGE_SIZE,
+        }));
+        if (page.length)
+          setChatMessages((current) => ({
+            ...current,
+            [matchId]: mergeChatMessageList(current[matchId] ?? [], page),
+          }));
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        chatLoadingOlderRef.current.delete(matchId);
+        setChatLoadingOlder((current) => ({ ...current, [matchId]: false }));
+      });
+  };
   const subscribePersistedChatMessages = (
     conversationId: string,
     onMessage: (message: ChatMessage) => void,
@@ -4039,6 +4086,9 @@ function MilaanApp() {
               onGameConsumed={() => setChatLaunchGame(null)}
               match={conversationPartner}
               messages={chatMessages[conversationPartner.id] ?? []}
+              hasOlderMessages={!!chatHasOlder[conversationPartner.id]}
+              loadingOlderMessages={!!chatLoadingOlder[conversationPartner.id]}
+              onLoadOlderMessages={loadOlderChatMessages}
               settings={{
                 ...defaultCoupleChatSettings,
                 ...chatSettings[conversationPartner.id],

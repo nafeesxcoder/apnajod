@@ -925,6 +925,9 @@ export function ChatScreen({
   onGameConsumed,
   match,
   messages,
+  hasOlderMessages = false,
+  loadingOlderMessages = false,
+  onLoadOlderMessages,
   settings,
   // The old in-chat inbox used these; pinned and archived chats now live in the Chats list.
   conversationSettings: _conversationSettings,
@@ -970,6 +973,11 @@ export function ChatScreen({
   onGameConsumed?: () => void;
   match: Match;
   messages: ChatMessage[];
+  /** More messages exist before the first one in `messages`. */
+  hasOlderMessages?: boolean;
+  loadingOlderMessages?: boolean;
+  /** Fetch the page before the oldest message; called as the person scrolls up. */
+  onLoadOlderMessages?: () => void;
   settings: CoupleChatSettings;
   conversationSettings: Record<string, CoupleChatSettings>;
   initialDraft?: string;
@@ -1283,6 +1291,15 @@ export function ChatScreen({
   // While the list is animating to the bottom itself, intermediate scroll
   // positions must not count as "the person scrolled away".
   const followingBottomUntil = useRef(0);
+  // An older page is added above the messages being read. The list keeps its
+  // scroll offset, so the new page would push what the person was reading
+  // down out of view. Before asking for the page, remember the list's height
+  // and the oldest message; when that message has moved up and the list has
+  // grown, scroll down by the height that was added on top.
+  const scrollOffsetRef = useRef(0);
+  const contentHeightRef = useRef(0);
+  const olderAnchorRef = useRef<{ height: number; firstId?: string } | null>(null);
+  const olderAnchorTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // On Android the window does not shrink for the keyboard: the composer is
   // lifted over it, the message list gets shorter and keeps its scroll
   // position, so the newest messages slid under the composer. When the
@@ -2932,6 +2949,25 @@ export function ChatScreen({
                 contentSize.height - 160;
               if (atBottom || Date.now() > followingBottomUntil.current)
                 nearBottomRef.current = atBottom;
+              scrollOffsetRef.current = contentOffset.y;
+              // Near the top: fetch the page of older messages before it (one at a time).
+              if (
+                contentOffset.y < 240 &&
+                hasOlderMessages &&
+                !loadingOlderMessages &&
+                onLoadOlderMessages
+              ) {
+                olderAnchorRef.current = {
+                  height: contentHeightRef.current,
+                  firstId: messages[0]?.id,
+                };
+                if (olderAnchorTimer.current) clearTimeout(olderAnchorTimer.current);
+                // If the page never lands, forget the anchor so later growth is not read as it.
+                olderAnchorTimer.current = setTimeout(() => {
+                  olderAnchorRef.current = null;
+                }, 4000);
+                onLoadOlderMessages();
+              }
             }}
             scrollEventThrottle={16}
             keyboardShouldPersistTaps="handled"
@@ -2947,7 +2983,19 @@ export function ChatScreen({
                   ? "on-drag"
                   : "none"
             }
-            onContentSizeChange={() => {
+            onContentSizeChange={(_width, height) => {
+              contentHeightRef.current = height;
+              const anchor = olderAnchorRef.current;
+              if (anchor) {
+                if (height > anchor.height && messages[0]?.id !== anchor.firstId) {
+                  olderAnchorRef.current = null;
+                  messagesRef.current?.scrollTo({
+                    y: scrollOffsetRef.current + height - anchor.height,
+                    animated: false,
+                  });
+                }
+                return;
+              }
               if (Date.now() < holdAutoScrollUntil.current) return;
               if (!nearBottomRef.current) return;
               followingBottomUntil.current = Date.now() + 800;

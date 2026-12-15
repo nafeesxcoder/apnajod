@@ -149,6 +149,28 @@ t("a mutual match lets both people message each other", async () => {
   assert.equal(thread[0].text, "hello");
 });
 
+t("a page of the thread is the newest messages, and the next page reaches further back", async () => {
+  const a = await member("asha");
+  const b = await member("bina");
+  await match(a, b);
+  for (const text of ["one", "two", "three", "four", "five"]) {
+    await say(a, b, text);
+    // Keep the timestamps apart so the newest-first order is not a tie.
+    await new Promise((resolve) => setTimeout(resolve, 3));
+  }
+
+  const newest = await chatService.listMessages(b, a, undefined, { limit: 2 });
+  assert.deepEqual(newest.map((m) => m.text), ["four", "five"]);
+
+  const older = await chatService.listMessages(b, a, undefined, {
+    limit: 2,
+    before: newest[0].createdAt,
+  });
+  assert.deepEqual(older.map((m) => m.text), ["three", "four"]);
+
+  assert.equal((await chatService.listMessages(b, a)).length, 5);
+});
+
 t("a private account refuses a message without a match, and no error text leaks why", async () => {
   const a = await member("asha");
   const b = await member("bina");

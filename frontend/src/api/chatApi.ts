@@ -84,6 +84,10 @@ export type ConversationSummary = {
 /** 🔥 - `atRisk` means it is alive from yesterday but neither has finished today. */
 export type ChatStreak = { count: number; atRisk: boolean; show: boolean };
 
+// How many messages the chat screen asks for at a time: the newest on open,
+// then older ones as the person scrolls up.
+export const CHAT_PAGE_SIZE = 30;
+
 export const chatApi = {
   /**
    * Every thread the member has, most recent first.
@@ -104,8 +108,17 @@ export const chatApi = {
     return (body.conversations as ConversationSummary[]) || [];
   },
 
-  async fetchMessages(accessToken: string, conversationId: string): Promise<ChatMessage[]> {
-    const result = await authFetch(`/chat/${conversationId}/messages`, accessToken);
+  // With a page, the server returns up to `limit` messages at or before `before`
+  // (ms), oldest first; without one it returns the whole thread.
+  async fetchMessages(
+    accessToken: string,
+    conversationId: string,
+    page?: { limit: number; before?: number },
+  ): Promise<ChatMessage[]> {
+    const query = page
+      ? `?limit=${page.limit}${page.before ? `&before=${page.before}` : ""}`
+      : "";
+    const result = await authFetch(`/chat/${conversationId}/messages${query}`, accessToken);
     return (result.data as ChatMessage[]) || [];
   },
 

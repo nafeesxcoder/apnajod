@@ -377,7 +377,21 @@ async function getRetentionMode(conversationId, userId) {
   return settings.retentionMode || "keep";
 }
 
-async function listMessages(peerId, userId, sinceMs) {
+const MAX_PAGE_SIZE = 100;
+
+// Query options for a page of the thread: `limit` rows, newest first, at or
+// before `before` (ms). Anything missing or malformed means "no page".
+function pageOptions({ limit, before } = {}) {
+  const size = Number(limit);
+  const beforeMs = Number(before);
+  return {
+    limit:
+      Number.isInteger(size) && size > 0 ? Math.min(size, MAX_PAGE_SIZE) : undefined,
+    beforeMs: Number.isFinite(beforeMs) && beforeMs > 0 ? beforeMs : undefined,
+  };
+}
+
+async function listMessages(peerId, userId, sinceMs, page = {}) {
   const conversationId = storageKey(userId, peerId);
   const participants = await assertParticipant(peerId, userId);
   const expired = await query(
@@ -389,17 +403,31 @@ async function listMessages(peerId, userId, sinceMs) {
     conversationId,
     expired.map((row) => row.id),
   );
-  const rows = sinceMs
-    ? await query(
-        `SELECT * FROM chat_messages WHERE conversation_id = ? AND updated_at_ms > ?
-         ORDER BY created_at_ms ASC`,
-        [conversationId, sinceMs],
-      )
-    : await query(
-        `SELECT * FROM chat_messages WHERE conversation_id = ?
-         ORDER BY created_at_ms ASC`,
-        [conversationId],
-      );
+  const { limit, beforeMs } = pageOptions(page);
+  let rows;
+  if (sinceMs) {
+    rows = await query(
+      `SELECT * FROM chat_messages WHERE conversation_id = ? AND updated_at_ms > ?
+       ORDER BY created_at_ms ASC`,
+      [conversationId, sinceMs],
+    );
+  } else if (limit) {
+    // "<=" keeps a message that shares the cut-off millisecond; the client
+    // drops the repeat by id. LIMIT is written in as a number, not bound: a
+    // bound LIMIT fails on prepared statements. `limit` is a checked integer.
+    const newest = await query(
+      `SELECT * FROM chat_messages WHERE conversation_id = ? AND created_at_ms <= ?
+       ORDER BY created_at_ms DESC LIMIT ${limit}`,
+      [conversationId, beforeMs ?? Number.MAX_SAFE_INTEGER],
+    );
+    rows = newest.reverse();
+  } else {
+    rows = await query(
+      `SELECT * FROM chat_messages WHERE conversation_id = ?
+       ORDER BY created_at_ms ASC`,
+      [conversationId],
+    );
+  }
   const toMarkRead = rows.filter(
     (row) =>
       row.sender_id !== userId &&
@@ -1044,6 +1072,7 @@ module.exports = {
   safeCheckInCount,
   votePoll,
   listMessages,
+  pageOptions,
   sendMessage,
   clearConversationForMe,
   createDateProposal,

@@ -41,7 +41,11 @@ function wrap(fn) {
 
 const getMessages = wrap(async (req) => {
   const since = req.query.since ? Number(req.query.since) : undefined;
-  const messages = await chatService.listMessages(req.params.conversationId, req.user.id, since);
+  // limit + before page the thread newest-first; older clients send neither and get the whole thread.
+  const messages = await chatService.listMessages(req.params.conversationId, req.user.id, since, {
+    limit: req.query.limit,
+    before: req.query.before,
+  });
   return messages;
 });
 
