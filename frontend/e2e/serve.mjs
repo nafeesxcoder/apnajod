@@ -9,7 +9,10 @@ const port = Number(process.argv[3] || 4173);
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".png": "image/png", ".jpg": "image/jpeg", ".svg": "image/svg+xml", ".ttf": "font/ttf", ".ico": "image/x-icon", ".webmanifest": "application/manifest+json", ".mp3": "audio/mpeg", ".wav": "audio/wav" };
 
 createServer((req, res) => {
-  const path = normalize(decodeURIComponent((req.url || "/").split("?")[0])).replace(/^[\\/]+/, "");
+  // The web build is made for the site's /app base path (app.json baseUrl), so its files are
+  // asked for under /app/...; here they sit at the root of dist-e2e.
+  const asked = decodeURIComponent((req.url || "/").split("?")[0]).replace(/^\/app(?=\/|$)/, "");
+  const path = normalize(asked).replace(/^[\\/]+/, "");
   let file = join(root, path);
   if (!file.startsWith(root) || !existsSync(file) || statSync(file).isDirectory()) file = join(root, "index.html");
   res.writeHead(200, { "Content-Type": types[extname(file)] || "application/octet-stream" });

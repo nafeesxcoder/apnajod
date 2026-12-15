@@ -12,7 +12,7 @@ test.beforeEach(async ({ page }) => {
 
 async function openEditor(page: import("@playwright/test").Page) {
   await page.goto("/");
-  await page.getByText("Profile", { exact: true }).last().click();
+  await page.getByRole("tab", { name: "Profile", exact: true }).click();
   await expect(page.getByText("Asha, 27")).toBeVisible();
   await page.getByText("Edit profile", { exact: true }).click();
   await expect(page.getByPlaceholder("Enter your first name")).toBeVisible();

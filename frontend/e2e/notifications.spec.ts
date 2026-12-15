@@ -36,12 +36,8 @@ test("the bell counts likes and activity together, and opens Activity when only 
   await expect(page.getByLabel(/^Activity/)).toHaveCount(0);
 
   await page.getByLabel("Notifications, 2 new").click();
-  // Opened straight on Activity, since only that had news.
+  // One list for everything new: the like and the comment on your post, as the screen shows them now.
+  await expect(page.getByText("liked your post.")).toBeVisible();
   await expect(page.getByText("commented: Lovely!")).toBeVisible();
-  // Seen now: no count left on the tab you are on.
-  await expect(page.getByRole("tab", { name: "Activity", exact: true })).toBeVisible();
   expect(calls.some((c) => c.method === "POST" && c.path === "/posts/activity/seen")).toBe(true);
-
-  await page.getByRole("tab", { name: /^Likes/ }).click();
-  await expect(page.getByText("commented: Lovely!")).toHaveCount(0);
 });

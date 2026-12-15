@@ -28,7 +28,7 @@ test("the website sends members to Google Play and takes a pass code", async ({ 
   });
 
   await page.goto("/");
-  await page.getByText("Profile", { exact: true }).last().click();
+  await page.getByRole("tab", { name: "Profile", exact: true }).click();
   await page.getByLabel("See Premium").click();
 
   await expect(page.getByText("Get it on Google Play")).toBeVisible();
@@ -54,7 +54,7 @@ test("no pass code on: no code box; Google Play sits right under the plan picked
   });
 
   await page.goto("/");
-  await page.getByText("Profile", { exact: true }).last().click();
+  await page.getByRole("tab", { name: "Profile", exact: true }).click();
   await page.getByLabel("See Premium").click();
 
   // Plus is picked first: the Play link is between the Plus and Pro cards.

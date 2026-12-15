@@ -41,7 +41,7 @@ test("a new member signs up, adds a photo, and the uploaded photo is what gets s
 
   await page.goto("/");
   await page.getByText("Create account").click();
-  await page.getByLabel("Mobile number").fill("9876543210");
+  await page.getByLabel("Email", { exact: true }).fill("riya@example.com");
   await page.getByLabel("Username").fill("riya_07");
   await page.getByLabel("Password", { exact: true }).fill("secret12");
   await page.getByLabel("Send me a code").click();
@@ -61,7 +61,7 @@ test("a new member signs up, adds a photo, and the uploaded photo is what gets s
   await page.getByText("Woman", { exact: true }).click();
   await page.getByLabel("Start meeting people").click();
 
-  await expect(page.getByText("Riya", { exact: true }).first()).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Home", exact: true })).toBeVisible();
   expect(calls.some((c) => c.method === "POST" && c.path === "/profile/upload-photo")).toBe(true);
   expect(photos).toEqual(["http://api.test/api/uploads/photos/riya.png"]);
   expect(profile.first_name).toBe("Riya");
