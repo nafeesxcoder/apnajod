@@ -30,7 +30,7 @@
     },
     "android": {
       "package": "com.apnajoda.app",
-      "versionCode": 16,
+      "versionCode": 18,
       "allowBackup": false,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",

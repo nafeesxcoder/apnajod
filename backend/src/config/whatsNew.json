@@ -24,5 +24,10 @@
     { "icon": "return-up-back", "title": "Back goes home, then leaves", "text": "Tabs work like Instagram: Back returns to Home, and from Home it closes the app." },
     { "icon": "phone-portrait", "title": "Full-screen calls", "text": "Until you allow it, the app asks once a day, so calls can light up your lock screen." },
     { "icon": "time", "title": "Timed suspensions end by themselves", "text": "A suspension with an end time lifts on its own, and you are told when it ends." }
+  ],
+  "18": [
+    { "icon": "call", "title": "Calls that fit your screen", "text": "With the phone open, an incoming call is a card at the top, like a normal call. On a locked phone it takes the whole screen." },
+    { "icon": "return-up-back", "title": "Back closes a call", "text": "Back puts the incoming call away, and it does not come back on its own." },
+    { "icon": "musical-notes", "title": "Your own ringtone", "text": "A call rings the ringtone your phone uses for calls, the system default or the one you chose in Sound settings." }
   ]
 }
