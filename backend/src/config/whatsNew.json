@@ -33,5 +33,9 @@
   "19": [
     { "icon": "call", "title": "Old calls stay gone", "text": "A call that has already ended does not ring or pop up again when you open the app." },
     { "icon": "phone-portrait", "title": "Calls while you use the app", "text": "With the app open, an incoming call takes the whole screen, like a call on the phone." }
+  ],
+  "20": [
+    { "icon": "call", "title": "Calls end on both phones", "text": "When the caller hangs up, your phone stops ringing at once, even when the app is closed." },
+    { "icon": "chatbubbles", "title": "Chats open at the newest messages", "text": "A chat opens on the latest messages, and older ones load as you scroll up." }
   ]
 }
