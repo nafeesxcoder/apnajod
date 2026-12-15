@@ -1,7 +1,7 @@
 import { createElement, useEffect, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { Modal } from "../../../components/BackModal";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 
 /**
  * Live selfie from a laptop webcam.

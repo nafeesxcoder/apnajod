@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Platform, Pressable, Text, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { adminApi, type Growth, type GrowthDays, type GrowthSeriesKey } from "../../../api/adminApi";
 import { fonts } from "../../../theme";
 import { average, dayLabel, percent, rupees, total } from "../growthFormat";

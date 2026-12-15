@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Image, ScrollView, Text, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { brand, whiteCard } from "../../../components/brand";
 import { PressScale, SpinRing } from "../../../components/motion";
 import { profileApi, type DailyPicks } from "../../../api/profileApi";

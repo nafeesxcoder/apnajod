@@ -2,7 +2,7 @@ import { createElement, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Platform, Pressable, Text, View } from "react-native";
 import { Modal } from "../../components/BackModal";
 import { useHiddenStatusBar } from "../../components/HideStatusBar";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 
 import { fonts, palette, radius } from "../../theme";
 import { useVisibleHeight } from "../posts/PostSheets";

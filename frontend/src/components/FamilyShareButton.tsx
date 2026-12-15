@@ -1,6 +1,6 @@
 ﻿import { useState } from "react";
 import { Linking, Platform, Share, Text, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { shareApi } from "../api/shareApi";
 import { fonts, palette, radius } from "../theme";
 import { PressScale } from "./motion";

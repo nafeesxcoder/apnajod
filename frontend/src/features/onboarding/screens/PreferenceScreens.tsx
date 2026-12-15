@@ -1,6 +1,6 @@
 ﻿import { useState } from "react";
 import { Text, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 
 import { FormPage } from "../../../components/forms/FormScaffold";
 import { vibes } from "../../../data";

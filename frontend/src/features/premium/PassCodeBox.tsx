@@ -7,7 +7,7 @@
  */
 import { useState } from "react";
 import { ActivityIndicator, Text, TextInput, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 
 import { type BillingSummary, billingApi } from "../../api/billingApi";
 import { PressScale } from "../../components/motion";

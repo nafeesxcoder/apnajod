@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 
 import { fonts, palette } from "../../theme";
 import { MENTION_SIZE, MENTION_TONES, POLL_WIDTH, QUESTION_WIDTH, type LiveItem } from "./editor/model";

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { Modal } from "./BackModal";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 
 import { MASTER_HOBBIES } from "../features/onboarding/screens/ProfileSetupScreen";
 import { fonts, palette, radius, typeScale } from "../theme";

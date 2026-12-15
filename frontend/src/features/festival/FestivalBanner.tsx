@@ -10,7 +10,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Platform, Pressable, Text, Vibration, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 
 import { fonts, radius } from "../../theme";
 import { PressScale } from "../../components/motion";

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Linking, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 
 import type { ChatMessage } from "../../storage";
 import { fonts, palette, radius } from "../../theme";

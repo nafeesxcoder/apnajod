@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { ActivityIndicator, Image, Platform, Text, TouchableOpacity, View } from "react-native";
 import * as ImagePicker from "expo-image-picker";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 
 import { NewPostSheet, type PickedPhoto } from "./NewPostSheet";
 import { Sheet } from "../../posts/PostSheets";

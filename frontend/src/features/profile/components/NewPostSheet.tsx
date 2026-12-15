@@ -3,7 +3,7 @@ import { ActivityIndicator, Image, PanResponder, Platform, Pressable, ScrollView
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Modal } from "../../../components/BackModal";
 import * as ImagePicker from "expo-image-picker";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 
 import { postApi } from "../../../api/postApi";
 import { uploadPhoto } from "../../../api/uploadPhoto";

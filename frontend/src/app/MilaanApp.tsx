@@ -18,13 +18,11 @@ import {
 } from "../api/matchApi";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
-import {
-  useFonts,
-  Mukta_400Regular,
-  Mukta_500Medium,
-  Mukta_600SemiBold,
-  Mukta_700Bold,
-} from "@expo-google-fonts/mukta";
+import { useFonts } from "@expo-google-fonts/mukta/useFonts";
+import { Mukta_400Regular } from "@expo-google-fonts/mukta/400Regular";
+import { Mukta_500Medium } from "@expo-google-fonts/mukta/500Medium";
+import { Mukta_600SemiBold } from "@expo-google-fonts/mukta/600SemiBold";
+import { Mukta_700Bold } from "@expo-google-fonts/mukta/700Bold";
 import { Marcellus_400Regular } from "@expo-google-fonts/marcellus";
 import * as ImagePicker from "expo-image-picker";
 

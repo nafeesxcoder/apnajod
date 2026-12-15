@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, FlatList, Image, PanResponder, Platform, Pressable, Text, TextInput, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 
 import { clock, musicApi, type MusicTrack, type StoryMusic } from "../../../api/musicApi";
 import { fonts, palette, radius } from "../../../theme";

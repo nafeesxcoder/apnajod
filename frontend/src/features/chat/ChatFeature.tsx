@@ -35,7 +35,7 @@ import { Modal } from "../../components/BackModal";
 import { Pressable } from "../../components/Pressable";
 import type { GestureResponderEvent } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { Image as ExpoImage } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { useBackToClose } from "../../app/navigation/useBackToClose";

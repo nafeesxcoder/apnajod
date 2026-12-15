@@ -4,7 +4,8 @@ import { Gesture, GestureDetector, GestureHandlerRootView } from "react-native-g
 import { Modal } from "../../../components/BackModal";
 import { useHiddenStatusBar } from "../../../components/HideStatusBar";
 import { LinearGradient } from "expo-linear-gradient";
-import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 
 import { storyApi } from "../../../api/storyApi";
 import { fonts, palette } from "../../../theme";

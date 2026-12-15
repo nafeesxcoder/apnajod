@@ -9,7 +9,7 @@
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 
 import { type KundliMatch, type KundliSide, kundliApi } from "../../api/kundliApi";
 import { fonts, palette, radius } from "../../theme";

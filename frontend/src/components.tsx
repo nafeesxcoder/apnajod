@@ -1,6 +1,6 @@
 import { Image, StyleSheet, Text, TextInput, View } from "react-native";
 import { Pressable } from "./components/Pressable";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { LinearGradient } from "expo-linear-gradient";
 import { colors, radius, typeScale } from "./theme";
 

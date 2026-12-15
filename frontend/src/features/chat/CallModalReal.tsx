@@ -13,7 +13,7 @@ import {
   type LayoutChangeEvent,
 } from "react-native";
 import { Modal } from "../../components/BackModal";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { LinearGradient } from "expo-linear-gradient";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 

@@ -9,7 +9,7 @@ import {
   Text,
   View,
 } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { shareApi, type SharedProfileView } from "../../api/shareApi";
 import { intentBadges } from "../../domain/intentBadges";
 import { palette, radius } from "../../theme";

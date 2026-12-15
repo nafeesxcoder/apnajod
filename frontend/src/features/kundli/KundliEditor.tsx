@@ -10,7 +10,7 @@
  */
 import { createElement, useEffect, useState } from "react";
 import { ActivityIndicator, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 
 import { profileApi } from "../../api/profileApi";
 import { billingApi } from "../../api/billingApi";
