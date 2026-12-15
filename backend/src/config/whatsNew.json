@@ -29,5 +29,9 @@
     { "icon": "call", "title": "Calls that fit your screen", "text": "With the phone open, an incoming call is a card at the top, like a normal call. On a locked phone it takes the whole screen." },
     { "icon": "return-up-back", "title": "Back closes a call", "text": "Back puts the incoming call away, and it does not come back on its own." },
     { "icon": "musical-notes", "title": "Your own ringtone", "text": "A call rings the ringtone your phone uses for calls, the system default or the one you chose in Sound settings." }
+  ],
+  "19": [
+    { "icon": "call", "title": "Old calls stay gone", "text": "A call that has already ended does not ring or pop up again when you open the app." },
+    { "icon": "phone-portrait", "title": "Calls while you use the app", "text": "With the app open, an incoming call takes the whole screen, like a call on the phone." }
   ]
 }

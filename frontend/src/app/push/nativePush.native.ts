@@ -68,7 +68,21 @@ export function startNativePush(accessToken: string, targets: PushTargets): () =
   });
   // The call notification opens the app on its own call screen: tapping it (or the full
   // screen) shows the call here, Accept picks it up at once, Decline turns it down.
-  const onCallUrl = (url: string | null) => {
+  // A link that opened the app is shown only while its call is still ringing. Android
+  // hands the app its launch link again on every relaunch, so an old call (answered,
+  // turned down, cut, or long past) must not come back as a card.
+  const stillRinging = async (callId: string, fromLaunch: boolean): Promise<boolean> => {
+    try {
+      const { status } = await callApi.getStatus(accessToken, callId);
+      if (status !== "ringing") return false;
+      if (!fromLaunch) return true;
+      const incoming = await callApi.getIncoming(accessToken);
+      return incoming?.id === callId;
+    } catch {
+      return false;
+    }
+  };
+  const onCallUrl = (url: string | null, fromLaunch = false) => {
     const call = parseCallUrl(url);
     if (!call || !call.callId) return;
     if (call.action === "decline") {
@@ -77,16 +91,19 @@ export function startNativePush(accessToken: string, targets: PushTargets): () =
       void callApi.respond(accessToken, call.callId, false).catch(() => undefined);
       return;
     }
-    showIncomingCall({
-      callId: call.callId,
-      callerId: call.callerId,
-      callerName: call.callerName,
-      mode: call.mode === "video" ? "video" : "audio",
-      autoAccept: call.action === "accept",
+    void stillRinging(call.callId, fromLaunch).then((ringing) => {
+      if (!ringing) return;
+      showIncomingCall({
+        callId: call.callId,
+        callerId: call.callerId,
+        callerName: call.callerName,
+        mode: call.mode === "video" ? "video" : "audio",
+        autoAccept: call.action === "accept",
+      });
     });
   };
   const linkSub = Linking.addEventListener("url", ({ url }) => onCallUrl(url));
-  void Linking.getInitialURL().then(onCallUrl).catch(() => undefined);
+  void Linking.getInitialURL().then((url) => onCallUrl(url, true)).catch(() => undefined);
   const open = (data: unknown) => {
     const target = pushTarget(data);
     if (target.chat) targets.onOpenChat(target.chat);

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Animated, BackHandler, Easing, PanResponder, Platform, Pressable, Text, Vibration, View } from "react-native";
+import { AppState, Animated, BackHandler, Easing, PanResponder, Platform, Pressable, Text, Vibration, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -265,6 +265,8 @@ export function IncomingCallHost({ accessToken }: { accessToken: string }) {
             setIncoming(null);
             return;
           }
+          // The app is open: a call that comes in now takes the whole screen, like a call on the phone.
+          if (AppState.currentState === "active") setFullScreenId(call.id);
           setIncoming((current) =>
             current?.id === call.id
               ? current
@@ -299,9 +301,9 @@ export function IncomingCallHost({ accessToken }: { accessToken: string }) {
         // A notification for a call already answered or turned down is stale: nothing to show.
         if (handledRef.current.has(payload.callId)) return;
         if (payload.autoAccept) autoAcceptCallIdRef.current = payload.callId;
-        // The notification (tapped, or its Accept) brings the call back. Locked phone: the whole screen.
+        // The notification (tapped, or its Accept) brings the call back. Locked phone or app open: the whole screen.
         setHiddenId(null);
-        setFullScreenId(callRinger?.isDeviceLocked?.() ? payload.callId : null);
+        setFullScreenId(callRinger?.isDeviceLocked?.() || AppState.currentState === "active" ? payload.callId : null);
         setIncoming((current) =>
           current?.id === payload.callId
             ? current

@@ -42,8 +42,9 @@ describe("a put-away call stays away", () => {
 describe("a call with the phone open is a floating card, like a normal call", () => {
   const host = read("src/features/chat/IncomingCallHost.tsx");
 
-  it("the whole screen is used only for a call opened from its notification while the phone is locked", () => {
-    expect(host).toContain("setFullScreenId(callRinger?.isDeviceLocked?.() ? payload.callId : null);");
+  it("the whole screen is used for a call while the phone is locked or the app is open", () => {
+    expect(host).toContain('setFullScreenId(callRinger?.isDeviceLocked?.() || AppState.currentState === "active" ? payload.callId : null);');
+    expect(host).toContain('if (AppState.currentState === "active") setFullScreenId(call.id);');
     expect(host).toContain("const floating = !!incoming && !busy && hiddenId !== incoming.id && fullScreenId !== incoming.id;");
     expect(host).toContain('presentationStyle="fullScreen"');
   });
@@ -60,6 +61,22 @@ describe("a call with the phone open is a floating card, like a normal call", ()
     expect(module).toContain('Function("isDeviceLocked")');
     expect(module).toContain("(context.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked");
     expect(read("modules/call-ringer/index.ts")).toContain("isDeviceLocked?(): boolean;");
+  });
+});
+
+describe("a call that is over does not come back when the app relaunches", () => {
+  const push = read("src/app/push/nativePush.native.ts");
+
+  it("a launch link is shown only while its call is still ringing and is the newest incoming call", () => {
+    expect(push).toContain("const { status } = await callApi.getStatus(accessToken, callId);");
+    expect(push).toContain('if (status !== "ringing") return false;');
+    expect(push).toContain("const incoming = await callApi.getIncoming(accessToken);");
+    expect(push).toContain("return incoming?.id === callId;");
+    expect(push).toContain("void Linking.getInitialURL().then((url) => onCallUrl(url, true))");
+  });
+
+  it("a live tap on the notification is checked against the server too, before the call is shown", () => {
+    expect(compact(push)).toContain(compact("void stillRinging(call.callId, fromLaunch).then((ringing) => { if (!ringing) return; showIncomingCall({"));
   });
 });
 
