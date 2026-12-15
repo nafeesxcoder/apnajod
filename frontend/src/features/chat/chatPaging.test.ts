@@ -69,3 +69,39 @@ describe("chat paging: scrolling up in the chat", () => {
     expect(chatFeature).toContain("olderAnchorRef.current = null;\n                }, 4000);");
   });
 });
+
+describe("chat opens on the newest message", () => {
+  it("does not ask for older messages until the list has been moved to the bottom", () => {
+    // Opening the chat starts the list at the top; that must not count as the person scrolling up.
+    expect(chatFeature).toContain("listPositionedRef.current &&\n                contentOffset.y < 240 &&");
+  });
+
+  it("moves the list to the newest message without animation, so the top of the thread never shows", () => {
+    expect(chatFeature).toContain("messagesRef.current?.scrollToEnd({ animated: false });");
+    expect(chatFeature).toContain("if (!listPositionedRef.current) {\n                if (messagesReady) positionAtBottom();");
+  });
+
+  it("keeps the list hidden behind a loader until it is positioned", () => {
+    expect(chatFeature).toContain("{ opacity: listPositioned ? 1 : 0 }");
+    expect(chatFeature).toContain("{!listPositioned && (");
+    expect(chatFeature).toContain("<ActivityIndicator size=\"large\" color=\"#651637\" />");
+  });
+
+  it("shows a small loader at the top while an older page comes in", () => {
+    expect(chatFeature).toContain("{loadingOlderMessages && (");
+    expect(chatFeature).toContain("<ActivityIndicator size=\"small\" color=\"#651637\" />");
+  });
+
+  it("marks the chat ready in the same update as its newest messages, and also when the request fails", () => {
+    expect(milaanApp).toContain("messagesReady={!!chatReady[conversationPartner.id]}");
+    const loader = milaanApp.slice(
+      milaanApp.indexOf("fetchPersistedChatMessages(backendMatchId, { limit: CHAT_PAGE_SIZE })"),
+      milaanApp.indexOf("const unsubscribe = subscribePersistedChatMessages("),
+    );
+    const messagesSet = loader.indexOf("[matchId]: mergeChatMessageList(");
+    const readySet = loader.indexOf("setChatReady((current) => ({ ...current, [matchId]: true }));");
+    expect(messagesSet).toBeGreaterThan(-1);
+    expect(readySet).toBeGreaterThan(messagesSet);
+    expect(loader).toContain(".catch(() => {");
+  });
+});

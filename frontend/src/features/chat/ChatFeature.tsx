@@ -926,6 +926,7 @@ export function ChatScreen({
   match,
   messages,
   hasOlderMessages = false,
+  messagesReady = true,
   loadingOlderMessages = false,
   onLoadOlderMessages,
   settings,
@@ -975,6 +976,8 @@ export function ChatScreen({
   messages: ChatMessage[];
   /** More messages exist before the first one in `messages`. */
   hasOlderMessages?: boolean;
+  /** The newest page has come back (or failed), so the list can open on the newest message. */
+  messagesReady?: boolean;
   loadingOlderMessages?: boolean;
   /** Fetch the page before the oldest message; called as the person scrolls up. */
   onLoadOlderMessages?: () => void;
@@ -1300,6 +1303,25 @@ export function ChatScreen({
   const contentHeightRef = useRef(0);
   const olderAnchorRef = useRef<{ height: number; firstId?: string } | null>(null);
   const olderAnchorTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // The chat opens on its newest message. Until the list has been moved to the
+  // bottom (without animation) it stays hidden behind a loader, so the person
+  // never sees the top of the thread scroll down. Older pages are only asked
+  // for after that, when the person scrolls up.
+  const listPositionedRef = useRef(false);
+  const [listPositioned, setListPositioned] = useState(false);
+  const positionAtBottom = () => {
+    if (listPositionedRef.current) return;
+    listPositionedRef.current = true;
+    messagesRef.current?.scrollToEnd({ animated: false });
+    setTimeout(() => setListPositioned(true), 30);
+  };
+  useEffect(() => {
+    if (!messagesReady) return;
+    // Fallback for when the newest page adds nothing new and the list does not resize.
+    const timer = setTimeout(positionAtBottom, 60);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [messagesReady]);
   // On Android the window does not shrink for the keyboard: the composer is
   // lifted over it, the message list gets shorter and keeps its scroll
   // position, so the newest messages slid under the composer. When the
@@ -2938,6 +2960,17 @@ export function ChatScreen({
               </Pressable>
             </View>
           )}
+          {!listPositioned && (
+            <View
+              pointerEvents="none"
+              style={[
+                StyleSheet.absoluteFillObject,
+                { alignItems: "center", justifyContent: "center" },
+              ]}
+            >
+              <ActivityIndicator size="large" color="#651637" />
+            </View>
+          )}
           <ScrollView
             ref={messagesRef}
             onScroll={(event) => {
@@ -2952,6 +2985,7 @@ export function ChatScreen({
               scrollOffsetRef.current = contentOffset.y;
               // Near the top: fetch the page of older messages before it (one at a time).
               if (
+                listPositionedRef.current &&
                 contentOffset.y < 240 &&
                 hasOlderMessages &&
                 !loadingOlderMessages &&
@@ -2985,6 +3019,10 @@ export function ChatScreen({
             }
             onContentSizeChange={(_width, height) => {
               contentHeightRef.current = height;
+              if (!listPositionedRef.current) {
+                if (messagesReady) positionAtBottom();
+                return;
+              }
               const anchor = olderAnchorRef.current;
               if (anchor) {
                 if (height > anchor.height && messages[0]?.id !== anchor.firstId) {
@@ -3002,13 +3040,25 @@ export function ChatScreen({
               messagesRef.current?.scrollToEnd({ animated: true });
             }}
             // The messages sit on the app's own background, with no tint or film over it.
-            style={{ backgroundColor: "transparent" }}
+            style={[
+              { backgroundColor: "transparent" },
+              { opacity: listPositioned ? 1 : 0 },
+            ]}
             contentContainerStyle={[
               styles.messages,
               chatPremiumStyles.messages,
               { backgroundColor: "transparent" },
             ]}
           >
+            {loadingOlderMessages && (
+              // A small spinner at the top while the page before the oldest message comes in.
+              <View
+                pointerEvents="none"
+                style={{ position: "absolute", top: 8, left: 0, right: 0, alignItems: "center" }}
+              >
+                <ActivityIndicator size="small" color="#651637" />
+              </View>
+            )}
             {visibleMessages.map((message) => (
               <View
                 key={message.id}

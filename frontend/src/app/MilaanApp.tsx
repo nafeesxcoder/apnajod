@@ -819,6 +819,9 @@ function MilaanApp() {
   const [chatHasOlder, setChatHasOlder] = useState<Record<string, boolean>>({});
   const [chatLoadingOlder, setChatLoadingOlder] = useState<Record<string, boolean>>({});
   const chatLoadingOlderRef = useRef(new Set<string>());
+  // A chat is ready once its newest page has been asked for (even if that failed),
+  // so the list can open on the newest message instead of showing a loader forever.
+  const [chatReady, setChatReady] = useState<Record<string, boolean>>({});
   const [chatDrafts, setChatDrafts] = useState<Record<string, string>>({});
   const [partnerPresence, setPartnerPresence] = useState<{
     online: boolean;
@@ -1753,7 +1756,13 @@ function MilaanApp() {
           },
         }));
       }
-    });
+      // Same update as the messages above, so the list never opens while they are still on their way.
+      setChatReady((current) => ({ ...current, [matchId]: true }));
+    })
+      .catch(() => {
+        // Offline or the request failed: show what the chat already has.
+        if (active) setChatReady((current) => ({ ...current, [matchId]: true }));
+      });
     const unsubscribe = subscribePersistedChatMessages(
       backendMatchId,
       (message) => {
@@ -4020,6 +4029,7 @@ function MilaanApp() {
         {screen === "chat" &&
           (hasSelected || coupleMode.experienceMode === "couple") && (
             <ChatScreen
+              key={conversationPartner.id}
               onPlayLudo={() => {
                 setLudoGameId(null);
                 setLudoReturn("chat");
@@ -4087,6 +4097,7 @@ function MilaanApp() {
               match={conversationPartner}
               messages={chatMessages[conversationPartner.id] ?? []}
               hasOlderMessages={!!chatHasOlder[conversationPartner.id]}
+              messagesReady={!!chatReady[conversationPartner.id]}
               loadingOlderMessages={!!chatLoadingOlder[conversationPartner.id]}
               onLoadOlderMessages={loadOlderChatMessages}
               settings={{

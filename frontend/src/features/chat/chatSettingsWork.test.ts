@@ -24,7 +24,7 @@ describe("chat settings that work", () => {
     expect(chat).toContain("? { backgroundColor: accent || palette.navy, borderBottomRightRadius: 4 }");
     expect(chat).toContain("backgroundColor: activeTheme.accent,");
     // The message list sits on the app's own background: no accent wash over it.
-    expect(chat).toContain('style={{ backgroundColor: "transparent" }}');
+    expect(chat).toContain('style={[\n              { backgroundColor: "transparent" },');
     // The messages' own background is cleared too, or it would cover the chosen picture.
     expect(chat).toContain('{ backgroundColor: "transparent" },');
   });
