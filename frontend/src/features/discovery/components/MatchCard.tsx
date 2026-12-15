@@ -1,7 +1,7 @@
 import { useRef } from 'react';
 import { Animated, Easing, Image, PanResponder, Platform, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Pressable } from '../../../components/Pressable';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 
 import { Chip, shared } from '../../../components';

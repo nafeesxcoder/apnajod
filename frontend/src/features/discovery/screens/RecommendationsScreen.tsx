@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { View, ScrollView, Text, Pressable, StyleSheet, SafeAreaView, Image } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { colors, fonts, radius, palette} from '../../../theme';
 import { matchApi } from '../../../api/matchApi';
 
