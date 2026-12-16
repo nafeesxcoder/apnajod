@@ -37,5 +37,8 @@
   "20": [
     { "icon": "call", "title": "Calls end on both phones", "text": "When the caller hangs up, your phone stops ringing at once, even when the app is closed." },
     { "icon": "chatbubbles", "title": "Chats open at the newest messages", "text": "A chat opens on the latest messages, and older ones load as you scroll up." }
+  ],
+  "21": [
+    { "icon": "chatbubbles", "title": "Chats open on the newest message", "text": "A chat opens straight on the latest message, with a loader while it comes in, not a jump from the top." }
   ]
 }
