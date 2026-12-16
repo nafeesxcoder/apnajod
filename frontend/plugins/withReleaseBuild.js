@@ -2,9 +2,11 @@ const { withAppBuildGradle, withGradleProperties } = require("@expo/config-plugi
 
 /**
  * The release build for the Play Store. R8 shrinks and obfuscates the Java/Kotlin
- * code, and the native debug symbols are kept in the bundle. Together these stop
- * Play Console from showing "No deobfuscation file" and "no symbol table" warnings
- * when we upload. Shrinking resources stays off to keep the change small.
+ * code (its mapping file goes in the bundle), and the native symbol table goes in the
+ * bundle too. Together these stop Play Console from showing "No deobfuscation file"
+ * and "no symbol table" warnings when we upload. The symbol table is enough for
+ * Play's crash reports, so the full debug info is left out to keep the bundle small.
+ * Shrinking resources stays off to keep the change small.
  */
 module.exports = function withReleaseBuild(config) {
   config = withGradleProperties(config, (cfg) => {
@@ -24,7 +26,7 @@ module.exports = function withReleaseBuild(config) {
     if (source.includes("debugSymbolLevel")) return cfg;
     cfg.modResults.contents = source.replace(
       /(buildTypes\s*\{[\s\S]*?\brelease\s*\{)/,
-      "$1\n            ndk {\n                debugSymbolLevel 'FULL'\n            }",
+      "$1\n            ndk {\n                debugSymbolLevel 'SYMBOL_TABLE'\n            }",
     );
     return cfg;
   });

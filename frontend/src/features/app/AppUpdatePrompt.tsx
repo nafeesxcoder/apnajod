@@ -3,7 +3,6 @@ import { Animated, AppState, Easing, Image, Linking, Platform, Pressable, Scroll
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { LinearGradient } from "expo-linear-gradient";
 import Constants from "expo-constants";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import { appUpdateApi, type AppUpdate, type UpdateNote } from "../../api/appUpdateApi";
 import { Modal } from "../../components/BackModal";
@@ -28,8 +27,11 @@ function playUpdates(): PlayUpdates | null {
 /** An update found, and whether Play can show its own update screen for it. */
 type FoundUpdate = AppUpdate & { play: boolean; immediate: boolean };
 
-/** Remembers the version the user chose "Later" for, so an optional update is not asked again. */
-const DISMISSED_KEY = "apnajoda.update.dismissed";
+/**
+ * The version the user chose "Later" for, in this run of the app only. It is not saved, so
+ * the next time the app is opened the popup comes back, until the update is installed.
+ */
+let laterForThisRun = 0;
 
 const STORE_URL = "https://play.google.com/store/apps/details?id=com.apnajoda.app";
 
@@ -108,8 +110,8 @@ function iconFor(name: string): keyof typeof Ionicons.glyphMap {
 /**
  * The "update available" popup: a bright card that says what is new, so people
  * want the update. Checked each time the app opens or comes back to the front: an
- * optional update can be put off with "Later" (until a newer one comes), a required
- * one cannot.
+ * optional update can be put off with "Later" (until the app is opened again), a
+ * required one cannot.
  */
 export function AppUpdatePrompt() {
   const [update, setUpdate] = useState<FoundUpdate | null>(null);
@@ -123,10 +125,7 @@ export function AppUpdatePrompt() {
     const check = async () => {
       const found = await findUpdate();
       if (!live || !found || found.update === "none") return;
-      if (found.update === "optional") {
-        const dismissed = await AsyncStorage.getItem(DISMISSED_KEY).catch(() => null);
-        if (dismissed === String(found.latest)) return;
-      }
+      if (found.update === "optional" && found.latest === laterForThisRun) return;
       if (live) setUpdate(found);
     };
     void check();
@@ -174,9 +173,9 @@ export function AppUpdatePrompt() {
   const required = update.update === "required";
   const notes = update.notes?.length ? update.notes : DEFAULT_NOTES;
 
-  const later = async () => {
+  const later = () => {
+    laterForThisRun = update.latest;
     setUpdate(null);
-    await AsyncStorage.setItem(DISMISSED_KEY, String(update.latest)).catch(() => undefined);
   };
 
   const cardMotion = {
@@ -207,7 +206,7 @@ export function AppUpdatePrompt() {
       transparent
       animationType="fade"
       onRequestClose={() => {
-        if (!required) void later();
+        if (!required) later();
       }}
     >
       <View
@@ -524,7 +523,7 @@ export function AppUpdatePrompt() {
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Later"
-                onPress={() => void later()}
+                onPress={() => later()}
                 style={{
                   minHeight: 40,
                   alignItems: "center",

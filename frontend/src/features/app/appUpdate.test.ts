@@ -12,11 +12,17 @@ describe("the update popup", () => {
     expect(prompt).toContain("Constants.expoConfig?.android");
   });
 
-  it("a required update cannot be dismissed; an optional one remembers 'Later'", () => {
+  it("a required update cannot be dismissed; 'Later' lasts only for this run of the app", () => {
     const prompt = read("AppUpdatePrompt.tsx");
-    expect(prompt).toContain("if (!required) void later();");
-    expect(prompt).toContain("DISMISSED_KEY");
-    expect(prompt).toContain("if (dismissed === String(found.latest)) return;");
+    expect(prompt).toContain("if (!required) later();");
+    expect(prompt).toContain('if (found.update === "optional" && found.latest === laterForThisRun) return;');
+    expect(prompt).toContain("laterForThisRun = update.latest;");
+  });
+
+  it("'Later' is not saved, so the popup comes back on the next open until the update is installed", () => {
+    const prompt = read("AppUpdatePrompt.tsx");
+    expect(prompt).not.toContain("AsyncStorage");
+    expect(prompt).not.toContain("DISMISSED_KEY");
   });
 
   it("asks the server's update endpoint, which needs no sign-in", () => {
