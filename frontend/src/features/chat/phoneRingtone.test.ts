@@ -31,8 +31,20 @@ describe("calls ring like WhatsApp: the phone's own ringtone and volume", () => 
     expect(push).toContain("if (!CallRingService.start(this, call)) {");
     const service = read(ringer + "CallRingService.kt");
     expect(service).toContain("ServiceInfo.FOREGROUND_SERVICE_TYPE_SHORT_SERVICE");
-    expect(service).toContain('.addAction(0, "Accept", callScreen(call, "accept", 2))');
+    expect(read(ringer + "CallNotification.kt")).toContain('CallScreenLock.openApp(context, fields, "accept", 2)');
     expect(read("modules/call-ringer/android/src/main/AndroidManifest.xml")).toContain('android:foregroundServiceType="shortService"');
+  });
+
+  it("Decline tells the server from the notification, without opening the app", () => {
+    const decline = read(ringer + "CallDecline.kt");
+    expect(decline).toContain('connection.requestMethod = "POST"');
+    expect(decline).toContain("PendingIntent.getBroadcast(");
+    const receiver = read(ringer + "CallDeclineReceiver.kt");
+    expect(receiver).toContain("goAsync()");
+    expect(receiver).toContain("CallRingService.stop(context)");
+    expect(receiver).toContain("CallDecline.send(url, key)");
+    expect(read(ringer + "CallNotification.kt")).toContain("CallDecline.action(context, fields, 1)");
+    expect(read("modules/call-ringer/android/src/main/AndroidManifest.xml")).toContain('android:name="expo.modules.callringer.CallDeclineReceiver"');
   });
 
   it("the call is a normal notification that pops up; the foreground placeholder stays hidden", () => {
@@ -47,11 +59,11 @@ describe("calls ring like WhatsApp: the phone's own ringtone and volume", () => 
 
   it("the call notification opens the app on its own call screen, not a separate native one", () => {
     const service = read(ringer + "CallRingService.kt");
-    expect(service).toContain('val screen = callScreen(call, "ring", 0)');
-    expect(service).toContain("CallScreenLock.openApp(this, fields, action, requestCode)");
+    expect(service).toContain("CallNotification.build(this, fieldsOf(call))");
+    expect(read(ringer + "CallNotification.kt")).toContain('CallScreenLock.openApp(context, fields, "ring", 0)');
     expect(service).not.toContain("IncomingCallActivity");
     const push = read("plugins/callScreen/CallMessagingService.kt");
-    expect(push).toContain('CallScreenLock.openApp(this, data, "ring", 0)');
+    expect(push).toContain("CallNotification.build(this, data)");
     expect(push).not.toContain("IncomingCallActivity");
     const plugin = read("plugins/withCallScreen.js");
     expect(plugin).toContain('const FILES = ["CallMessagingService.kt"];');

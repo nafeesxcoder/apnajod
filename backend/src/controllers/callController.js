@@ -40,6 +40,19 @@ const respondToCall = asyncHandler(async (req, res) => {
   }
 });
 
+/** Public on purpose: the phone's notification sends the key from the call push, with no sign-in. */
+const declineFromPush = asyncHandler(async (req, res) => {
+  try {
+    const result = await callService.declineFromPush(req.body?.key);
+    res.json({ ok: true, ...result });
+  } catch (error) {
+    throw new ApiError(
+      error.status || 500,
+      error.message || "Could not decline the call",
+    );
+  }
+});
+
 const endCall = asyncHandler(async (req, res) => {
   try {
     const result = await callService.endCall(
@@ -110,6 +123,7 @@ module.exports = {
   getIceServers,
   startCall,
   respondToCall,
+  declineFromPush,
   endCall,
   getCallStatus,
   sendSignal,

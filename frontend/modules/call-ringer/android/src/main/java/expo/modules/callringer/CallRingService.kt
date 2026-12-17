@@ -3,7 +3,6 @@ package expo.modules.callringer
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
-import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -91,32 +90,12 @@ class CallRingService : Service() {
       .setOngoing(true)
       .build()
 
-  private fun buildCallNotification(call: Intent): Notification {
-    val callerName = call.getStringExtra(EXTRA_CALLER_NAME) ?: "Apnajoda"
-    val video = call.getStringExtra(EXTRA_MODE) == "video"
-    val screen = callScreen(call, "ring", 0)
-    return NotificationCompat.Builder(this, CHANNEL)
-      .setSmallIcon(android.R.drawable.sym_call_incoming)
-      .setContentTitle(callerName)
-      .setContentText(if (video) "Incoming video call" else "Incoming audio call")
-      .setCategory(NotificationCompat.CATEGORY_CALL)
-      .setPriority(NotificationCompat.PRIORITY_MAX)
-      .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-      .setOngoing(true)
-      .setAutoCancel(false)
-      .setFullScreenIntent(screen, true)
-      .setContentIntent(screen)
-      .addAction(0, "Decline", callScreen(call, "decline", 1))
-      .addAction(0, "Accept", callScreen(call, "accept", 2))
-      .setTimeoutAfter(60_000)
-      .build()
-  }
+  private fun buildCallNotification(call: Intent): Notification = CallNotification.build(this, fieldsOf(call))
 
-  /** The app, opened on its own call screen (ring), or with Accept or Decline already chosen. */
-  private fun callScreen(call: Intent, action: String, requestCode: Int): PendingIntent? {
-    val fields = listOf(EXTRA_CALL_ID, EXTRA_CALLER_ID, EXTRA_CALLER_NAME, EXTRA_MODE).associateWith { call.getStringExtra(it) }
-    return CallScreenLock.openApp(this, fields, action, requestCode)
-  }
+  /** The call's fields, as the notification and its buttons need them. */
+  private fun fieldsOf(call: Intent): Map<String, String?> =
+    listOf(EXTRA_CALL_ID, EXTRA_CALLER_ID, EXTRA_CALLER_NAME, EXTRA_MODE, CallDecline.EXTRA_URL, CallDecline.EXTRA_KEY)
+      .associateWith { call.getStringExtra(it) }
 
   companion object {
     const val CHANNEL = "incoming_call_screen"
@@ -133,7 +112,7 @@ class CallRingService : Service() {
     /** Starts ringing for a call; false when Android would not let it start. */
     fun start(context: Context, data: Map<String, String>): Boolean {
       val intent = Intent(context, CallRingService::class.java).apply {
-        for (key in listOf(EXTRA_CALL_ID, EXTRA_CALLER_ID, EXTRA_CALLER_NAME, EXTRA_MODE, EXTRA_RINGTONE)) {
+        for (key in listOf(EXTRA_CALL_ID, EXTRA_CALLER_ID, EXTRA_CALLER_NAME, EXTRA_MODE, EXTRA_RINGTONE, CallDecline.EXTRA_URL, CallDecline.EXTRA_KEY)) {
           putExtra(key, data[key])
         }
       }

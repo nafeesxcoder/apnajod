@@ -3,6 +3,10 @@ const callController = require("../controllers/callController");
 const { requireAuth } = require("../middleware/auth");
 
 const router = express.Router();
+
+// Before sign-in on purpose: a notification's Decline button sends the key from the call push.
+router.post("/decline-from-push", callController.declineFromPush);
+
 router.use(requireAuth);
 
 router.get("/ice-servers", callController.getIceServers);

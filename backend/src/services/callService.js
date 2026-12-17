@@ -5,6 +5,7 @@ const env = require("../config/env");
 const chatService = require("./chatService");
 const pushService = require("./pushService");
 const realtime = require("./realtime");
+const { makeDeclineKey, readDeclineKey } = require("./callDeclineKey");
 
 function parseJsonColumn(value, fallback) {
   if (value === null || value === undefined) return fallback;
@@ -119,6 +120,9 @@ async function startCall(conversationId, callerId, mode) {
       callerId,
       callerName,
       mode: mode === "video" ? "video" : "audio",
+      // Lets the phone decline from its notification, without opening the app or signing in.
+      declineUrl: `${env.apiUrl}/calls/decline-from-push`,
+      declineKey: makeDeclineKey(id, calleeId),
     })
     .catch(() => undefined);
   return {
@@ -171,6 +175,22 @@ async function respondToCall(callId, userId, accept) {
     status,
   });
   return { id: callId, status };
+}
+
+/**
+ * Declines a ringing call from the phone's notification: the key from the call push says
+ * which call and callee it is for, so no sign-in is needed.
+ */
+async function declineFromPush(key) {
+  const parsed = readDeclineKey(key);
+  const rows = parsed ? await query("SELECT * FROM calls WHERE id = ?", [parsed.callId]) : [];
+  const call = rows[0];
+  if (!call || String(call.callee_id) !== parsed.calleeId) {
+    const err = new Error("This decline key is not valid.");
+    err.status = 401;
+    throw err;
+  }
+  return respondToCall(call.id, call.callee_id, false);
 }
 
 async function endCall(callId, userId, reason) {
@@ -254,6 +274,7 @@ module.exports = {
   getIceServers,
   startCall,
   respondToCall,
+  declineFromPush,
   endCall,
   getCallStatus,
   sendSignal,

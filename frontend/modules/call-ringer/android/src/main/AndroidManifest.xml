@@ -8,5 +8,9 @@
       android:name="expo.modules.callringer.CallRingService"
       android:exported="false"
       android:foregroundServiceType="shortService" />
+    <!-- The call notification's Decline button: tells the server without opening the app. -->
+    <receiver
+      android:name="expo.modules.callringer.CallDeclineReceiver"
+      android:exported="false" />
   </application>
 </manifest>

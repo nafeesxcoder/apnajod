@@ -6,11 +6,10 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.os.Build
-import androidx.core.app.NotificationCompat
 import com.google.firebase.messaging.RemoteMessage
 import org.json.JSONObject
+import expo.modules.callringer.CallNotification
 import expo.modules.callringer.CallRingService
-import expo.modules.callringer.CallScreenLock
 import expo.modules.callringer.Ringer
 import expo.modules.notifications.service.ExpoFirebaseMessagingService
 
@@ -88,25 +87,8 @@ class CallMessagingService : ExpoFirebaseMessagingService() {
       manager.createNotificationChannel(channel)
     }
 
-    // Opens the app on its own call screen, where the call is answered or turned down.
-    val pending = CallScreenLock.openApp(this, data, "ring", 0)
-
-    val video = data["mode"] == "video"
-    val notification = NotificationCompat.Builder(this, CHANNEL)
-      .setSmallIcon(android.R.drawable.sym_call_incoming)
-      .setContentTitle(data["callerName"] ?: "Apnajoda")
-      .setContentText(if (video) "Incoming video call" else "Incoming audio call")
-      .setCategory(NotificationCompat.CATEGORY_CALL)
-      .setPriority(NotificationCompat.PRIORITY_MAX)
-      .setOngoing(true)
-      .setAutoCancel(false)
-      .setSilent(true)
-      .setFullScreenIntent(pending, true)
-      .setContentIntent(pending)
-      .addAction(0, "Decline", CallScreenLock.openApp(this, data, "decline", 1))
-      .addAction(0, "Accept", CallScreenLock.openApp(this, data, "accept", 2))
-      .build()
-    manager.notify(NOTIFICATION_ID, notification)
+    // The same card as the call service: Decline and Accept on it, and tapping it opens the call.
+    manager.notify(NOTIFICATION_ID, CallNotification.build(this, data))
   }
 
   companion object {
