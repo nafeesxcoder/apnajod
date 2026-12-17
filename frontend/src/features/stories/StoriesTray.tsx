@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import { LinearGradient } from "expo-linear-gradient";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -82,14 +82,10 @@ export function StoriesTray({
       return;
     }
     try {
-      const permission =
-        from === "camera"
-          ? await ImagePicker.requestCameraPermissionsAsync()
-          : Platform.OS === "web"
-            ? await ImagePicker.requestMediaLibraryPermissionsAsync()
-            : { granted: true };
+      // Only the camera needs a permission; the gallery opens the system picker directly.
+      const permission = from === "camera" ? await ImagePicker.requestCameraPermissionsAsync() : { granted: true };
       if (!permission.granted) {
-        setError(from === "camera" ? "Allow camera access to take a story." : "Allow photo access to add a story.");
+        setError("Allow camera access to take a story.");
         return;
       }
       // As picked: no crop, full quality.

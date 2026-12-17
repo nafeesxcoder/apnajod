@@ -3376,17 +3376,8 @@ function MilaanApp() {
     }
     await clearLocalSession();
   };
+  // No photo-library permission is asked first: the system picker shows the photos itself.
   const pickQuickProfilePhoto = async () => {
-    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permission.granted) {
-      setAppNotice({
-        title: "Photo access needed",
-        body: "Allow photo access to add a picture, or skip it for now.",
-        icon: "images-outline",
-        tone: "ruby",
-      });
-      return;
-    }
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ["images"],
       // The phone crops in its own picker. A browser's picker does not, so

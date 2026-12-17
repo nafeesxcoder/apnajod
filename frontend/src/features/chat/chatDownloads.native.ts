@@ -86,7 +86,8 @@ export async function saveFile(
   const target = await fetchToCache(messageId, uri, name);
   let inGallery = false;
   if (kind !== "file") {
-    const permission = await MediaLibrary.requestPermissionsAsync(false, ["photo", "video"]);
+    // Saving needs write access only; reading the gallery is not needed, so no read permission is asked.
+    const permission = await MediaLibrary.requestPermissionsAsync(true);
     if (!permission.granted) {
       throw new Error(
         "Photos ki permission chahiye. Settings mein Apnajoda ko Photos allow karein, phir dobara try karein.",

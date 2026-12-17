@@ -52,11 +52,6 @@ export function AddPostButton({
       setSheetOpen(true);
       return;
     }
-    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permission.granted) {
-      setError("Allow photo access to post a picture.");
-      return;
-    }
     // No editing here: the size and the crop are chosen in the New post sheet.
     // Up to 5 photos make one post you swipe through, like Instagram.
     const picked = await ImagePicker.launchImageLibraryAsync({

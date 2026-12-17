@@ -187,11 +187,6 @@ export function NewPostSheet({
 
   const pickOnPhone = async () => {
     setError(null);
-    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permission.granted) {
-      setError("Allow photo access to post a picture.");
-      return;
-    }
     const aspect: [number, number] = shape.id === "portrait" ? [4, 5] : shape.id === "landscape" ? [191, 100] : [1, 1];
     const picked = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ["images"],

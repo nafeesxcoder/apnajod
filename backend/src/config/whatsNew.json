@@ -41,7 +41,7 @@
   "21": [
     { "icon": "chatbubbles", "title": "Chats open on the newest message", "text": "A chat opens straight on the latest message, with a loader while it comes in, not a jump from the top." }
   ],
-  "22": [
+  "23": [
     { "icon": "refresh-circle", "title": "Update reminder", "text": "Until you update, a reminder shows each time you open the app." }
   ]
 }

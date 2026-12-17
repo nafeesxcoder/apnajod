@@ -1898,11 +1898,6 @@ export function ChatScreen({
   };
   const sendGalleryMedia = async () => {
     setChatError("");
-    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permission.granted) {
-      setChatError("Photo and video permission is needed to share media.");
-      return;
-    }
     try {
       let asset: ImagePicker.ImagePickerAsset | undefined;
       if (Platform.OS === "web") {
@@ -10306,15 +10301,10 @@ function FaceEmojiStudio({
   const capture = async (camera = true) => {
     setError("");
     try {
-      const permission = camera
-        ? await ImagePicker.requestCameraPermissionsAsync()
-        : await ImagePicker.requestMediaLibraryPermissionsAsync();
+      // Only the camera needs a permission; the gallery opens the system picker directly.
+      const permission = camera ? await ImagePicker.requestCameraPermissionsAsync() : { granted: true };
       if (!permission.granted) {
-        setError(
-          camera
-            ? "Camera permission is needed for Funny Cam."
-            : "Photo permission is needed.",
-        );
+        setError("Camera permission is needed for Funny Cam.");
         return;
       }
       const result = camera

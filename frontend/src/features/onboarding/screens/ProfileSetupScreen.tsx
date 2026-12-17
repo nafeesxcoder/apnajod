@@ -164,10 +164,8 @@ export function ProfileSetupScreen({
     );
   }, [hobbySearch]);
 
+  // No photo-library permission is asked first: the system picker shows the photos itself.
   const pickImage = async () => {
-    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permission.granted) return;
-
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ["images"],
       // The phone app crops in the phone's own screen; a browser's picker
