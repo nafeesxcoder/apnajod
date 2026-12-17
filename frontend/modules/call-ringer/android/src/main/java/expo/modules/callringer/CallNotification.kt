@@ -7,38 +7,32 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
-import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
 
 /**
- * The incoming call notification: a compact card with the caller and two round buttons,
- * Decline and Accept. The call service and the push fallback both use it, so they look the same.
+ * The incoming call notification, in the standard look: the caller, Accept and Decline.
+ * Decline tells the server from the notification (see CallDecline) without opening the app.
+ * The call service and the push fallback both use it, so they look the same.
  */
 object CallNotification {
   fun build(context: Context, fields: Map<String, String?>): Notification {
-    val name = fields["callerName"]?.takeIf { it.isNotBlank() } ?: "Apnajoda"
+    val callerName = fields["callerName"]?.takeIf { it.isNotBlank() } ?: "Apnajoda"
     val video = fields["mode"] == "video"
-    val views = RemoteViews(context.packageName, R.layout.call_notification)
-    views.setImageViewBitmap(R.id.call_avatar, avatar(name))
-    views.setTextViewText(R.id.call_name, name)
-    views.setTextViewText(R.id.call_sub, if (video) "Video call" else "Audio call")
-    views.setOnClickPendingIntent(R.id.call_decline, CallDecline.action(context, fields, 1))
-    views.setOnClickPendingIntent(R.id.call_accept, CallScreenLock.openApp(context, fields, "accept", 2))
     val screen = CallScreenLock.openApp(context, fields, "ring", 0)
     return NotificationCompat.Builder(context, CallRingService.CHANNEL)
       .setSmallIcon(android.R.drawable.sym_call_incoming)
-      .setContentTitle(name)
+      .setContentTitle(callerName)
       .setContentText(if (video) "Incoming video call" else "Incoming audio call")
+      .setLargeIcon(avatar(callerName))
       .setCategory(NotificationCompat.CATEGORY_CALL)
       .setPriority(NotificationCompat.PRIORITY_MAX)
       .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
       .setOngoing(true)
       .setAutoCancel(false)
-      .setCustomContentView(views)
-      .setCustomBigContentView(views)
-      .setCustomHeadsUpContentView(views)
       .setFullScreenIntent(screen, true)
       .setContentIntent(screen)
+      .addAction(0, "Decline", CallDecline.action(context, fields, 1))
+      .addAction(0, "Accept", CallScreenLock.openApp(context, fields, "accept", 2))
       .setTimeoutAfter(60_000)
       .build()
   }
