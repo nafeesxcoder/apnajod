@@ -173,6 +173,16 @@ export function startNativePush(accessToken: string, targets: PushTargets): () =
           options: { opensAppToForeground: false },
         },
       ]).catch(() => undefined);
+      // A chat message's notification gets a Reply box, like WhatsApp: the reply is
+      // sent from the notification, without opening the chat.
+      await Notifications.setNotificationCategoryAsync(CHAT_CATEGORY, [
+        {
+          identifier: "reply",
+          buttonTitle: "Reply",
+          textInput: { submitButtonTitle: "Send", placeholder: "Type a reply" },
+          options: { opensAppToForeground: false },
+        },
+      ]).catch(() => undefined);
       let { status } = await Notifications.getPermissionsAsync();
       if (status !== "granted") status = (await Notifications.requestPermissionsAsync()).status;
       if (status !== "granted" || !live) return;
@@ -195,6 +205,10 @@ export function startNativePush(accessToken: string, targets: PushTargets): () =
     const content = response.notification.request.content;
     const data = (content.data ?? {}) as Record<string, unknown>;
     if (data.type !== "incoming_call") {
+      if (response.actionIdentifier === "reply") {
+        sendNotificationReply(accessToken, response);
+        return;
+      }
       open(data);
       return;
     }
@@ -239,6 +253,30 @@ export function startNativePush(accessToken: string, targets: PushTargets): () =
     linkSub.remove();
     tapped.remove();
   };
+}
+
+const CHAT_CATEGORY = "chat_message";
+/** Replies already sent, so the same notification answer is never sent twice (it is replayed at start). */
+const sentReplies = new Set<string>();
+
+/** The text typed in a chat notification's Reply box goes to that chat, and the notification closes. */
+export function sendNotificationReply(accessToken: string, response: Notifications.NotificationResponse): void {
+  const request = response.notification.request;
+  const data = (request.content.data ?? {}) as Record<string, unknown>;
+  const peerId = String(data.conversationId ?? "");
+  const text = (response as { userText?: string }).userText?.trim();
+  const key = `${request.identifier}:${text}`;
+  if (!peerId || !text || sentReplies.has(key)) return;
+  sentReplies.add(key);
+  const message: ChatMessage = {
+    id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    type: "text",
+    text,
+    createdAt: Date.now(),
+    status: "sent",
+  };
+  void chatApi.sendMessage(accessToken, peerId, message).catch(() => undefined);
+  void Notifications.dismissNotificationAsync(request.identifier).catch(() => undefined);
 }
 
 /** On sign-out: this phone stops getting that account's notifications. */

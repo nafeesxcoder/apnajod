@@ -1,6 +1,7 @@
 ﻿const crypto = require("crypto");
 const { query } = require("../config/db");
 const pushService = require("./pushService");
+const { chatPreviewText } = require("../utils/chatPreview");
 const realtime = require("./realtime");
 const followService = require("./followService");
 
@@ -598,7 +599,7 @@ async function notifyRecipient(conversationId, senderId, recipientId, message, o
     [senderId],
   );
   const senderName = profile?.first_name || "Someone";
-  const text = message.text ? String(message.text) : "";
+  const text = message.text ? chatPreviewText(message.text) : "";
   const preview = !text
     ? message.type === "festival" && message.festival?.greeting
       ? `Sent you a wish: ${String(message.festival.greeting).slice(0, 100)}`
@@ -610,6 +611,8 @@ async function notifyRecipient(conversationId, senderId, recipientId, message, o
     title: senderName,
     body: preview,
     conversationId: addressFor([senderId, recipientId], recipientId),
+    // Android shows a Reply box on it, so a reply can be sent without opening the chat.
+    categoryId: "chat_message",
     ...(silent ? { silent: true } : {}),
   });
 }

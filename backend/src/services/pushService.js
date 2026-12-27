@@ -107,6 +107,8 @@ function expoMessages(tokens, payload) {
       sound: extra.silent ? null : "default",
       priority: "high",
       channelId: extra.silent ? "quiet" : "default",
+      // A chat message: its buttons (Reply) come from this category on the phone.
+      ...(extra.categoryId ? { categoryId: extra.categoryId } : {}),
     };
   });
 }

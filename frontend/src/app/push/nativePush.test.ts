@@ -48,3 +48,32 @@ describe("story notifications", () => {
     expect(pushTarget({ storyUserId: "u9" })).toEqual({ story: "u9" });
   });
 });
+
+describe("replying from a chat notification", () => {
+  const src = native;
+
+  it("gives chat notifications a Reply box that does not open the app", () => {
+    const at = src.indexOf("setNotificationCategoryAsync(CHAT_CATEGORY");
+    expect(at).toBeGreaterThan(0);
+    const block = src.slice(at, at + 400);
+    expect(block).toContain('identifier: "reply"');
+    expect(block).toContain("textInput");
+    expect(block).toContain("opensAppToForeground: false");
+    expect(src).toContain('const CHAT_CATEGORY = "chat_message";');
+  });
+
+  it("sends the typed reply to that chat once and closes the notification", () => {
+    const fn = src.slice(src.indexOf("export function sendNotificationReply"));
+    expect(fn).toContain("data.conversationId");
+    expect(fn).toContain("chatApi.sendMessage(accessToken, peerId, message)");
+    expect(fn).toContain("sentReplies.has(key)");
+    expect(fn).toContain("dismissNotificationAsync(request.identifier)");
+  });
+
+  it("a reply from a chat notification is sent, not opened", () => {
+    const handler = src.slice(src.indexOf("const handleResponse"));
+    const replyAt = handler.indexOf("sendNotificationReply(accessToken, response)");
+    expect(replyAt).toBeGreaterThan(0);
+    expect(replyAt).toBeLessThan(handler.indexOf("open(data)"));
+  });
+});
