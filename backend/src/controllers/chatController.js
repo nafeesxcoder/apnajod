@@ -32,7 +32,8 @@ function wrap(fn) {
   return asyncHandler(async (req, res) => {
     try {
       const data = await fn(req);
-      res.json({ ok: true, saved: true, reason: 'backend', data });
+      // The server's clock: a phone set to the wrong time still asks for the right messages.
+      res.json({ ok: true, saved: true, reason: 'backend', data, now: Date.now() });
     } catch (error) {
       throw new ApiError(error.status || 500, error.message || 'Request failed');
     }
@@ -55,6 +56,9 @@ const postMessage = wrap(async (req) => {
     throw new ApiError(400, 'A valid message object with an id is required');
   return chatService.sendMessage(req.params.conversationId, req.user.id, message);
 });
+
+/** Public on purpose: the phone's notification sends the key from the chat push, with no sign-in. */
+const replyFromPush = wrap((req) => chatService.replyFromPush(req.body));
 
 const postDateProposal = wrap(async (req) => {
   return chatService.createDateProposal(req.params.conversationId, req.user.id, req.body);
@@ -181,6 +185,7 @@ const listConversations = asyncHandler(async (req, res) => {
 });
 
 module.exports = {
+  replyFromPush,
   startGame,
   getGame,
   playGame,

@@ -1,4 +1,5 @@
 import { Platform } from "react-native";
+import { authApi } from "./authApi";
 import { API_URL } from "./config";
 
 /** The type to send with a file: the picker's type if it gave one, else from the name. */
@@ -40,22 +41,75 @@ export type PersistenceResult<T = unknown> = {
   reason: "backend" | "preview_id" | "demo" | "error";
   data?: T;
   error?: string;
+  /** No connection, or the server is busy: the same request can work a moment later. */
+  temporary?: boolean;
 };
 
-async function authFetch(path: string, accessToken: string, options: RequestInit = {}) {
-  const response = await fetch(`${API_URL}${path}`, {
-    ...options,
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${accessToken}`,
-      ...(options.headers || {}),
-    },
-  });
-  const data = await response.json();
-  if (!response.ok) {
-    return { saved: false, reason: "error", error: data.error || "Request failed" } as PersistenceResult;
-  }
-  return { saved: !!data.saved, reason: data.reason || "backend", data: data.data } as PersistenceResult;
+const REQUEST_TIMEOUT_MS = 20_000;
+
+/** How far the server's clock is ahead of this phone's; null until it has answered once. */
+let serverAheadMs: number | null = null;
+
+/** A moment on this phone's clock, by the server's clock. */
+export function serverTimeAt(phoneMs: number): number | null {
+  return serverAheadMs === null ? null : phoneMs + serverAheadMs;
+}
+
+// A phone back from the background can hold a token that has just run out. It is renewed once
+// and used in place of the old one until the app has taken over the new one.
+let renewed = { from: "", to: "" };
+
+/** Never throws. `status` is 0 when there was no answer, or none that could be read. */
+async function request(path: string, accessToken: string, options: RequestInit = {}) {
+  const send = async (token: string) => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+    try {
+      const response = await fetch(`${API_URL}${path}`, {
+        ...options,
+        signal: controller.signal,
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+          ...(options.headers || {}),
+        },
+      });
+      const body = await response.json().catch(() => null);
+      // A page from a proxy in place of our answer counts as no answer.
+      if (!body && response.ok) return { ok: false, status: 0, body: {} as any };
+      if (typeof body?.now === "number") serverAheadMs = body.now - Date.now();
+      return { ok: response.ok, status: response.status, body: (body ?? {}) as any };
+    } catch {
+      return { ok: false, status: 0, body: {} as any };
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+  const token = accessToken === renewed.from ? renewed.to : accessToken;
+  const answer = await send(token);
+  if (answer.status !== 401) return answer;
+  const fresh = await authApi.refreshSavedSession().catch(() => null);
+  if (!fresh) return answer;
+  renewed = { from: accessToken, to: fresh.accessToken };
+  return send(fresh.accessToken);
+}
+
+async function authFetch(path: string, accessToken: string, options: RequestInit = {}): Promise<PersistenceResult> {
+  const { ok, status, body } = await request(path, accessToken, options);
+  if (ok) return { saved: !!body.saved, reason: body.reason || "backend", data: body.data };
+  return {
+    saved: false,
+    reason: "error",
+    error: body.error || (status ? "Request failed" : "No connection. Please check your internet."),
+    temporary: !status || status === 401 || status === 429 || status >= 500,
+  };
+}
+
+/** For reading: a failed request is an error, never "there is nothing". */
+async function authRead(path: string, accessToken: string, options?: RequestInit) {
+  const result = await authFetch(path, accessToken, options);
+  if (result.reason === "error") throw new Error(result.error);
+  return result;
 }
 
 export type ConversationSummary = {
@@ -97,14 +151,8 @@ export const chatApi = {
    * authFetch — which would hand back an empty list and an empty Chats tab.
    */
   async fetchConversations(accessToken: string): Promise<ConversationSummary[]> {
-    const response = await fetch(`${API_URL}/chat/conversations`, {
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${accessToken}`,
-      },
-    });
-    const body = await response.json();
-    if (!response.ok) throw new Error(body.error || "Could not load your chats.");
+    const { ok, body } = await request("/chat/conversations", accessToken);
+    if (!ok) throw new Error(body.error || "Could not load your chats.");
     return (body.conversations as ConversationSummary[]) || [];
   },
 
@@ -118,7 +166,7 @@ export const chatApi = {
     const query = page
       ? `?limit=${page.limit}${page.before ? `&before=${page.before}` : ""}`
       : "";
-    const result = await authFetch(`/chat/${conversationId}/messages${query}`, accessToken);
+    const result = await authRead(`/chat/${conversationId}/messages${query}`, accessToken);
     return (result.data as ChatMessage[]) || [];
   },
 
@@ -127,7 +175,7 @@ export const chatApi = {
     conversationId: string,
     sinceMs: number,
   ): Promise<ChatMessage[]> {
-    const result = await authFetch(
+    const result = await authRead(
       `/chat/${conversationId}/messages?since=${sinceMs}`,
       accessToken,
     );
@@ -228,13 +276,13 @@ export const chatApi = {
 
   /** Clear chat: every message goes from your side only. The other person keeps theirs. */
   async clearChat(accessToken: string, conversationId: string): Promise<{ ok: boolean; cleared: number }> {
-    return authFetch(`/chat/${conversationId}/clear`, accessToken, { method: "POST" }) as unknown as Promise<{ ok: boolean; cleared: number }>;
+    return authRead(`/chat/${conversationId}/clear`, accessToken, { method: "POST" }) as unknown as Promise<{ ok: boolean; cleared: number }>;
   },
 
   /** Which of these members are online, for the chat list's green dots. */
   async presenceFor(accessToken: string, userIds: string[]): Promise<Record<string, boolean>> {
     if (!userIds.length) return {};
-    const result = (await authFetch(`/chat/presence?ids=${encodeURIComponent(userIds.join(","))}`, accessToken)) as {
+    const result = (await authRead(`/chat/presence?ids=${encodeURIComponent(userIds.join(","))}`, accessToken)) as {
       data?: { online?: Record<string, boolean> };
     };
     return result.data?.online ?? {};
@@ -244,7 +292,7 @@ export const chatApi = {
     accessToken: string,
     conversationId: string,
   ): Promise<{ online: boolean; lastActiveAt: string | null; typing: boolean }> {
-    const result = await authFetch(`/chat/${conversationId}/presence`, accessToken);
+    const result = await authRead(`/chat/${conversationId}/presence`, accessToken);
     const data = result.data as
       | { online?: boolean; lastActiveAt?: string | null; typing?: boolean }
       | undefined;
@@ -293,7 +341,7 @@ export const chatApi = {
     accessToken: string,
     conversationId: string,
   ): Promise<CoupleChatSettings | null> {
-    const result = await authFetch(`/chat/${conversationId}/settings`, accessToken);
+    const result = await authRead(`/chat/${conversationId}/settings`, accessToken);
     return (result.data as CoupleChatSettings | null) ?? null;
   },
 

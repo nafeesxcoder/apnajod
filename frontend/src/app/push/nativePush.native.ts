@@ -1,4 +1,4 @@
-import { Linking, Platform } from "react-native";
+import { AppState, Linking, Platform } from "react-native";
 import Constants from "expo-constants";
 import * as Notifications from "expo-notifications";
 
@@ -7,7 +7,7 @@ import { chatApi } from "../../api/chatApi";
 import { pushApi } from "../../api/pushApi";
 import { ringtone } from "../../features/chat/ringtones/ringtone";
 import { RINGTONES } from "../../features/chat/ringtones/ringtoneList";
-import { showIncomingCall } from "../../features/chat/incomingCallBus";
+import { incomingCallOver, showIncomingCall } from "../../features/chat/incomingCallBus";
 import { callRinger } from "../../../modules/call-ringer";
 import type { ChatMessage } from "../../storage";
 import { pushTarget, type PushTargets } from "./pushTarget";
@@ -25,6 +25,8 @@ Notifications.setNotificationHandler({
 });
 
 let savedToken: string | null = null;
+/** The launch link already dealt with: signing in again (a renewed token) must not run an old call's link again. */
+let launchLinkDone: string | null = null;
 
 /**
  * The call notification (or the full screen) opens the app on the call:
@@ -55,6 +57,11 @@ function ringtoneForCalls(): string | null {
   return ringtone.selected === "custom" ? null : ringtone.selected;
 }
 
+/** A build that shows chat pushes itself (Reply box) asks the server for them as data only. */
+function hasReplyBox(): boolean {
+  return callRinger?.supportsChatReply?.() === true;
+}
+
 /**
  * Asks once for permission, sends this phone's push token to the server,
  * and opens the right chat or post when a notification is tapped (also
@@ -64,14 +71,15 @@ export function startNativePush(accessToken: string, targets: PushTargets): () =
   let live = true;
   // Choosing another ringtone: the server learns it at once, so the next call rings with it.
   const unsubscribeRingtone = ringtone.subscribe(() => {
-    if (savedToken) void pushApi.saveDeviceToken(accessToken, savedToken, Platform.OS, ringtoneForCalls()).catch(() => undefined);
+    if (savedToken) void pushApi.saveDeviceToken(accessToken, savedToken, Platform.OS, ringtoneForCalls(), hasReplyBox()).catch(() => undefined);
   });
   // The call notification opens the app on its own call screen: tapping it (or the full
   // screen) shows the call here, Accept picks it up at once, Decline turns it down.
   // A link that opened the app is shown only while its call is still ringing. Android
   // hands the app its launch link again on every relaunch, so an old call (answered,
   // turned down, cut, or long past) must not come back as a card.
-  const stillRinging = async (callId: string, fromLaunch: boolean): Promise<boolean> => {
+  // Null when the server could not be asked: the app's own check shows the call once it can.
+  const stillRinging = async (callId: string, fromLaunch: boolean): Promise<boolean | null> => {
     try {
       const { status } = await callApi.getStatus(accessToken, callId);
       if (status !== "ringing") return false;
@@ -79,19 +87,23 @@ export function startNativePush(accessToken: string, targets: PushTargets): () =
       const incoming = await callApi.getIncoming(accessToken);
       return incoming?.id === callId;
     } catch {
-      return false;
+      return null;
     }
   };
   const onCallUrl = (url: string | null, fromLaunch = false) => {
     const call = parseCallUrl(url);
     if (!call || !call.callId) return;
+    if (fromLaunch && url === launchLinkDone) return;
     if (call.action === "decline") {
+      if (fromLaunch) launchLinkDone = url;
       callRinger?.stopRing();
       callRinger?.releaseLockScreen?.();
       void callApi.respond(accessToken, call.callId, false).catch(() => undefined);
       return;
     }
     void stillRinging(call.callId, fromLaunch).then((ringing) => {
+      if (fromLaunch && ringing !== null) launchLinkDone = url;
+      if (ringing === false) incomingCallOver();
       if (!ringing) return;
       showIncomingCall({
         callId: call.callId,
@@ -193,7 +205,7 @@ export function startNativePush(accessToken: string, targets: PushTargets): () =
       if (!live) return;
       savedToken = token;
       await ringtone.load();
-      await pushApi.saveDeviceToken(accessToken, token, Platform.OS, ringtoneForCalls());
+      await pushApi.saveDeviceToken(accessToken, token, Platform.OS, ringtoneForCalls(), hasReplyBox());
     } catch {
       // Notifications are optional; nothing else should stop because of them.
     }
@@ -277,6 +289,28 @@ export function sendNotificationReply(accessToken: string, response: Notificatio
   };
   void chatApi.sendMessage(accessToken, peerId, message).catch(() => undefined);
   void Notifications.dismissNotificationAsync(request.identifier).catch(() => undefined);
+}
+
+/** Closes the notifications on show for one chat. */
+async function closeChatNotifications(peerId: string): Promise<void> {
+  const shown = await Notifications.getPresentedNotificationsAsync();
+  const ofChat = shown.filter(
+    ({ request }) => (request.content.data as Record<string, unknown> | null | undefined)?.conversationId === peerId,
+  );
+  await Promise.all(ofChat.map(({ request }) => Notifications.dismissNotificationAsync(request.identifier)));
+}
+
+/**
+ * While a chat is open its messages are being read, so their notifications close: when it
+ * opens, and when the app comes back to it. Returns a stop function.
+ */
+export function clearChatNotifications(peerId: string): () => void {
+  const clear = () => void closeChatNotifications(peerId).catch(() => undefined);
+  if (AppState.currentState === "active") clear();
+  const sub = AppState.addEventListener("change", (state) => {
+    if (state === "active") clear();
+  });
+  return () => sub.remove();
 }
 
 /** On sign-out: this phone stops getting that account's notifications. */

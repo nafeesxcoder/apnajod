@@ -17,8 +17,8 @@ test("a deleted post is kept, not removed, until 30 days have passed", () => {
   const del = posts.slice(posts.indexOf("async function deletePost("), posts.indexOf("async function listDeletedPosts("));
   assert.match(del, /UPDATE posts SET deleted_at = NOW\(6\)/);
   assert.doesNotMatch(del, /DELETE FROM posts/);
-  assert.match(posts, /INTERVAL \? DAY LIMIT \?/);
-  assert.match(posts, /\[days, batch\]/);
+  assert.match(posts, /INTERVAL \? DAY LIMIT \$\{Number\(batch\)\}/);
+  assert.match(posts, /\[days\]/);
   assert.match(posts, /purgeDeletedPosts\(days = 30/);
 });
 

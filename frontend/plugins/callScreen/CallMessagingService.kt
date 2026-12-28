@@ -30,7 +30,7 @@ class CallMessagingService : ExpoFirebaseMessagingService() {
     }
     val call = callData(remoteMessage.data)
     if (call == null) {
-      super.onMessageReceived(remoteMessage)
+      super.onMessageReceived(chatMessage(remoteMessage) ?: remoteMessage)
       return
     }
     // The app is open: it shows the call and rings itself (the call came by socket too).
@@ -40,6 +40,23 @@ class CallMessagingService : ExpoFirebaseMessagingService() {
       showCallScreen(call)
       Ringer.start(this)
     }
+  }
+
+  /**
+   * A chat message sent as data only: Expo shows it with the Reply box of its
+   * "chat_message" category. Expo reads the title, text, category and channel from the
+   * top level, while Expo's push service sends our fields inside the JSON "body", so
+   * they are copied up. Null for anything else.
+   */
+  private fun chatMessage(remoteMessage: RemoteMessage): RemoteMessage? {
+    if (remoteMessage.notification != null) return null
+    val fields = fields(remoteMessage.data)
+    if (fields["categoryId"] != "chat_message") return null
+    val extras = remoteMessage.toIntent().extras ?: return null
+    for (key in listOf("title", "message", "categoryId", "channelId")) {
+      fields[key]?.takeIf { it.isNotEmpty() }?.let { extras.putString(key, it) }
+    }
+    return RemoteMessage(extras)
   }
 
   private fun appInFront(): Boolean {

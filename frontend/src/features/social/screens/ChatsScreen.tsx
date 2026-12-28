@@ -5,9 +5,10 @@
  * find people to start a chat with. Nothing moves on its own except when the
  * list really changes, so scrolling stays smooth.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  AppState,
   FlatList,
   Image,
   // The React Native Modal, not the back-aware one: that one adds and removes a
@@ -26,6 +27,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { chatApi } from '../../../api/chatApi';
 import type { ConversationSummary } from '../../../api/chatApi';
+import { plainMessageText } from '../../../domain/chatExperience';
 import { parseStickerPayload } from '../../../domain/chatMediaCatalog';
 import { getChatSocket } from '../../../api/chatSocket';
 import { onChatListChanged } from '../chatListBus';
@@ -70,7 +72,7 @@ function stickerPreview(text: string): string | null {
 function previewOf(conversation: ConversationSummary) {
   const message = conversation.lastMessage;
   if (!message) return 'Say hello';
-  if (message.text) return stickerPreview(message.text) ?? message.text;
+  if (message.text) return stickerPreview(message.text) ?? plainMessageText(message.text);
   switch (message.type) {
     case 'image':
       return 'Photo';
@@ -118,8 +120,12 @@ function sameList(a: ConversationSummary[], b: ConversationSummary[]) {
       !!x.muted !== !!y.muted ||
       x.user.name !== y.user.name ||
       x.user.avatarUrl !== y.user.avatarUrl ||
+      x.streak?.count !== y.streak?.count ||
+      x.streak?.show !== y.streak?.show ||
+      x.streak?.atRisk !== y.streak?.atRisk ||
       x.lastMessage?.id !== y.lastMessage?.id ||
-      x.lastMessage?.text !== y.lastMessage?.text
+      x.lastMessage?.mine !== y.lastMessage?.mine ||
+      previewOf(x) !== previewOf(y)
     ) {
       return false;
     }
@@ -146,20 +152,24 @@ function Avatar({ name, url, online, waiting }: { name: string; url: string | nu
   );
 }
 
-const ChatRow = function ChatRow({
+/** One chat. Drawn again only when that chat changes. */
+const ChatRow = memo(function ChatRow({
   conversation,
+  age,
   active,
   online,
   waiting,
   pinned,
-  onPress,
+  onOpen,
 }: {
   conversation: ConversationSummary;
+  age: string;
   active: boolean;
   online: boolean;
   waiting: boolean;
   pinned: boolean;
-  onPress: () => void;
+  /** Always the same function. */
+  onOpen: (conversation: ConversationSummary) => void;
 }) {
   const unread = conversation.unread > 0;
   const yourTurn = unread && isYourTurn(conversation);
@@ -167,7 +177,7 @@ const ChatRow = function ChatRow({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`Chat with ${conversation.user.name}${unread ? `, ${conversation.unread} unread` : ''}`}
-      onPress={onPress}
+      onPress={() => onOpen(conversation)}
       android_ripple={{ color: 'rgba(176,36,95,0.08)' }}
       style={[styles.row, active && styles.rowActive]}
     >
@@ -201,7 +211,7 @@ const ChatRow = function ChatRow({
         </Text>
       </View>
       <View style={styles.side}>
-        <Text style={[styles.time, unread && styles.timeUnread]}>{shortAge(conversation.lastAt)}</Text>
+        <Text style={[styles.time, unread && styles.timeUnread]}>{age}</Text>
         <View style={styles.badges}>
           {!!conversation.muted && <Ionicons name="notifications-off" size={14} color={MUTED} accessibilityLabel="Muted" />}
           {pinned && <Ionicons name="pin" size={14} color={palette.navy} accessibilityLabel="Pinned" />}
@@ -214,7 +224,7 @@ const ChatRow = function ChatRow({
       </View>
     </Pressable>
   );
-};
+});
 
 export function ChatsScreen({
   onLoad,
@@ -260,13 +270,30 @@ export function ChatsScreen({
     };
   }, [accessToken, onlineKey]);
 
+  const openRef = useRef(onOpenConversation);
+  openRef.current = onOpenConversation;
+  const openRow = useCallback((conversation: ConversationSummary) => openRef.current(conversation), []);
+
+  // "4m" moves on even when nothing new comes in.
+  const [, setMinute] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => setMinute((n) => n + 1), 60_000);
+    return () => clearInterval(timer);
+  }, []);
+
+  // Two loads can overlap; an older answer must not undo a newer one.
+  const loadCount = useRef(0);
   const load = useCallback(async () => {
-    setError('');
+    const mine = (loadCount.current += 1);
     try {
       const next = await onLoad();
+      if (mine !== loadCount.current) return;
+      // Cleared only once it works again, so the line does not blink with every try.
+      setError('');
       // Only a real change redraws the list; an unchanged poll does nothing.
       setItems((current) => (current && sameList(current, next) ? current : next));
     } catch (e) {
+      if (mine !== loadCount.current) return;
       setError(e instanceof Error ? e.message : 'Could not load your chats.');
       setItems((current) => current ?? []);
     }
@@ -292,9 +319,23 @@ export function ChatsScreen({
     socket?.on('message:new', soon);
     socket?.on('message:update', soon);
     const poll = setInterval(() => {
-      if (typeof document === 'undefined' || document.visibilityState === 'visible') void loadRef.current();
+      const visible =
+        Platform.OS === 'web'
+          ? typeof document === 'undefined' || document.visibilityState === 'visible'
+          : AppState.currentState !== 'background';
+      if (visible) void loadRef.current();
     }, 10000);
+    // Back in the app, or connected again: the list is brought up to date at once.
+    socket?.on('connect', soon);
+    const appState =
+      Platform.OS === 'web'
+        ? null
+        : AppState.addEventListener('change', (state) => {
+            if (state === 'active') soon();
+          });
     return () => {
+      appState?.remove();
+      socket?.off('connect', soon);
       offBus();
       socket?.off('message:new', soon);
       socket?.off('message:update', soon);
@@ -447,11 +488,12 @@ export function ChatsScreen({
             renderItem={({ item: conversation }) => (
               <ChatRow
                 conversation={conversation}
+                age={shortAge(conversation.lastAt)}
                 active={conversation.conversationId === activeConversationId}
                 online={!!onlineIds[conversation.user.userId]}
                 waiting={conversation.unread > 0 || isYourTurn(conversation)}
                 pinned={!!conversation.pinned}
-                onPress={() => onOpenConversation(conversation)}
+                onOpen={openRow}
               />
             )}
             ListHeaderComponent={header}

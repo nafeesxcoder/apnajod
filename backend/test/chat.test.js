@@ -300,3 +300,92 @@ t("an empty inbox is an empty list, not an error", async () => {
   const me = await member("me");
   assert.deepEqual(await chatService.listConversations(me), []);
 });
+
+t("resending a message answers with the first one and tells nobody again", async () => {
+  const a = await member("resend_a");
+  const b = await member("resend_b");
+  await match(a, b);
+  const realtime = require("../src/services/realtime");
+  const real = realtime.emitToUser;
+  const events = [];
+  realtime.emitToUser = (to, event, body) => events.push({ to, event, body });
+  try {
+    const id = crypto.randomUUID();
+    const first = await chatService.sendMessage(b, a, { id, type: "text", text: "hello", sendState: "sending" });
+    assert.equal(first.sendState, undefined);
+    const told = events.filter((e) => e.event === "message:new").length;
+    const again = await chatService.sendMessage(b, a, { id, type: "text", text: "changed" });
+    assert.equal(again.text, "hello");
+    assert.equal(again.createdAt, first.createdAt);
+    assert.equal(events.filter((e) => e.event === "message:new").length, told);
+    // The other person cannot write over it by using its id.
+    await assert.rejects(chatService.sendMessage(a, b, { id, type: "text", text: "mine now" }), { status: 409 });
+    const [stored] = await chatService.listMessages(a, b);
+    assert.equal(stored.text, "hello");
+  } finally {
+    realtime.emitToUser = real;
+  }
+});
+
+t("the chat list shows and counts only what this member still sees", async () => {
+  const a = await member("list_a");
+  const b = await member("list_b");
+  await match(a, b);
+  await say(b, a, "first");
+  const second = await say(b, a, "second");
+  await chatService.setMessageState(b, a, second.id, { hidden: true });
+  let [chat] = await chatService.listConversations(a);
+  assert.equal(chat.lastMessage.text, "first");
+  assert.equal(chat.unread, 1);
+  assert.equal((await chatService.clearConversationForMe(b, a)).cleared, 1);
+  assert.equal((await chatService.clearConversationForMe(b, a)).cleared, 0);
+  assert.ok((await chatService.listMessages(b, a)).every((m) => m.hiddenForMe));
+  assert.equal((await chatService.listMessages(a, b)).length, 2);
+  [chat] = await chatService.listConversations(a);
+  if (chat) assert.equal(chat.unread, 0);
+});
+
+t("too long, or not text: refused", async () => {
+  const a = await member("limit_a");
+  const b = await member("limit_b");
+  await match(a, b);
+  await assert.rejects(say(a, b, "x".repeat(5000)), { status: 400 });
+  const sent = await say(a, b, "ok");
+  await assert.rejects(chatService.editMessage(b, a, sent.id, "x".repeat(5000)), { status: 400 });
+  await assert.rejects(chatService.setMessageState(b, a, sent.id, { reaction: "x".repeat(50) }), { status: 400 });
+});
+
+t("the second tick waits until the other person's app is connected", async () => {
+  const a = await member("tick_a");
+  const b = await member("tick_b");
+  await match(a, b);
+  const realtime = require("../src/services/realtime");
+  const { emitToUser, isOnline } = realtime;
+  const events = [];
+  let online = false;
+  realtime.emitToUser = (to, event, body) => events.push({ to, event, body });
+  realtime.isOnline = () => online;
+  const statusOf = async (id) =>
+    (await query("SELECT status FROM chat_messages WHERE id = ?", [id]))[0].status;
+  const settled = () => new Promise((done) => setTimeout(done, 150));
+  try {
+    const waiting = await say(a, b, "are you there");
+    await settled();
+    assert.equal(await statusOf(waiting.id), "sent");
+    await chatService.markDelivered(a);
+    assert.equal(await statusOf(waiting.id), "sent", "the sender connecting delivers nothing");
+    await chatService.markDelivered(b);
+    assert.equal(await statusOf(waiting.id), "delivered");
+    assert.deepEqual(events.at(-1), {
+      to: a,
+      event: "message:status",
+      body: { conversationId: b, ids: [waiting.id], status: "delivered" },
+    });
+    online = true;
+    const now = await say(a, b, "hello");
+    await settled();
+    assert.equal(await statusOf(now.id), "delivered");
+  } finally {
+    Object.assign(realtime, { emitToUser, isOnline });
+  }
+});

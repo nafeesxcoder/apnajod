@@ -1051,7 +1051,7 @@ export function QuickProfileScreen({
               onChangeText={(firstName) => onChange({ ...value, firstName })}
               autoComplete="given-name"
               maxLength={40}
-              placeholder="nafees_ahmad"
+              placeholder="Your first name"
               placeholderTextColor={colors.muted}
               selectionColor={colors.accent}
               style={[access.input, noWebOutline]}

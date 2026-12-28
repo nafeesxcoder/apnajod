@@ -48,3 +48,19 @@ describe("chat keyboard on Android", () => {
     expect(offenders).toEqual([]);
   });
 });
+
+describe("chat sheets with a text box on Android", () => {
+  it("rise above the keyboard instead of staying behind it", () => {
+    // Edge-to-edge Android does not shrink a Modal for the keyboard, so the Edit message sheet
+    // stayed under it: only its top edge showed. Each sheet that has a text box is lifted.
+    const lift = readFileSync(join(__dirname, "../../layout/useSheetLift.ts"), "utf8");
+    expect(lift).toContain("useKeyboardHeight()");
+    expect(lift).toContain("bottom: keyboard, maxHeight: Math.max(0, height - keyboard - 24)");
+    for (const sheet of ["EditMessageSheet", "ForwardSelectorSheet", "GifPicker", "GameSheet", "CoupleSettingsSheet", "ChatOptionsSheet", "RoseComposer"]) {
+      const start = source.search(new RegExp(`function ${sheet}\\(`));
+      const body = source.slice(start, start + 6000);
+      expect(body, sheet).toContain("const sheetLift = useSheetLift();");
+      expect(body, sheet).toMatch(/<SafeAreaView (edges=\{\["bottom"\]\} )?style=\{\[[^\n]*sheetLift\]\}>/);
+    }
+  });
+});

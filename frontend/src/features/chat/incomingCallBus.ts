@@ -25,6 +25,31 @@ export function showIncomingCall(payload: IncomingCallPayload): void {
   listeners.forEach((listener) => listener(payload));
 }
 
+let ringing = false;
+
+/** The call screen says whether a call is ringing here now, so nothing else opens over it. */
+export function setIncomingCallShowing(on: boolean): void {
+  ringing = on;
+}
+
+export function isIncomingCallShowing(): boolean {
+  return ringing;
+}
+
+const overListeners = new Set<() => void>();
+
+/** A call link opened the app, but its call is over: the call screen lets the lock screen back, unless another call is on. */
+export function incomingCallOver(): void {
+  overListeners.forEach((listener) => listener());
+}
+
+export function onIncomingCallOver(listener: () => void): () => void {
+  overListeners.add(listener);
+  return () => {
+    overListeners.delete(listener);
+  };
+}
+
 export function onShowIncomingCall(listener: Listener): () => void {
   listeners.add(listener);
   if (waiting) {

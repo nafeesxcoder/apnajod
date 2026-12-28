@@ -29,6 +29,11 @@ class CallRingerModule : Module() {
       Ringer.start(context)
     }
 
+    /** This build shows chat pushes itself, with a Reply box (v24+); older builds lack it. */
+    Function("supportsChatReply") {
+      true
+    }
+
     /** Stops ringing, and any call notification and ringing service from a push. */
     Function("stopRing") {
       CallRingService.stop(context)
@@ -44,6 +49,39 @@ class CallRingerModule : Module() {
       appContext.currentActivity?.let { activity ->
         activity.runOnUiThread { CallScreenLock.set(activity, false) }
       }
+    }
+
+    /** While a call rings the screen stays lit, also over the lock screen. */
+    Function("keepScreenOn") { on: Boolean ->
+      appContext.currentActivity?.let { activity ->
+        activity.runOnUiThread { CallScreenLock.keepScreenOn(activity, on) }
+      }
+    }
+
+    /** Xiaomi's and Vivo's "Show on Lock screen" switch (true on every other phone). */
+    Function("canShowOnLockScreen") {
+      PhoneMakerPermissions.canShowOnLockScreen(context)
+    }
+
+    /** Xiaomi's Autostart switch (true on every other phone). */
+    Function("canAutostart") {
+      PhoneMakerPermissions.canAutostart(context)
+    }
+
+    /** Opens the phone's "Other permissions" for the app, where "Show on Lock screen" is; else the app's settings. */
+    Function("openLockScreenSettings") {
+      val pkg = context.packageName
+      open(
+        listOf(
+          Intent("miui.intent.action.APP_PERM_EDITOR")
+            .setClassName("com.miui.securitycenter", "com.miui.permcenter.permissions.PermissionsEditorActivity")
+            .putExtra("extra_pkgname", pkg),
+          Intent("permission.intent.action.softPermissionDetail")
+            .setClassName("com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.SoftPermissionDetailActivity")
+            .putExtra("packagename", pkg),
+          Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg")),
+        ),
+      )
     }
 
     /** Android 14+: whether a call may open on the full screen (always true before 14). */

@@ -38,3 +38,31 @@ test("the category reaches the phone, on the message and in its data", () => {
   const [plain] = expoMessages(["ExponentPushToken[a]"], { title: "R", body: "Hi" });
   assert.equal(plain.categoryId, undefined);
 });
+
+const { messagesFor } = require("../src/services/pushService");
+
+test("a new Android app gets a chat message as data only, so it can add the Reply box", () => {
+  const rows = [
+    { token: "ExponentPushToken[new]", platform: "android", chat_reply: 1 },
+    { token: "ExponentPushToken[old]", platform: "android", chat_reply: 0 },
+    { token: "ExponentPushToken[ios]", platform: "ios", chat_reply: 1 },
+  ];
+  const [fresh, old, ios] = messagesFor(rows, { title: "Riya", body: "Hi", conversationId: "u1", categoryId: "chat_message" });
+  assert.equal(fresh.title, undefined);
+  assert.equal(fresh.body, undefined);
+  assert.deepEqual(
+    { title: fresh.data.title, message: fresh.data.message, categoryId: fresh.data.categoryId, conversationId: fresh.data.conversationId, channelId: fresh.data.channelId },
+    { title: "Riya", message: "Hi", categoryId: "chat_message", conversationId: "u1", channelId: "default" },
+  );
+  assert.equal(fresh.priority, "high");
+  // Older apps and iPhones keep the plain notification.
+  assert.equal(old.title, "Riya");
+  assert.equal(ios.title, "Riya");
+});
+
+test("the phone says whether it can show the Reply box, and it is saved", () => {
+  const controller = fs.readFileSync(path.join(__dirname, "..", "src/controllers/pushController.js"), "utf8");
+  assert.match(controller, /req\.body\?\.chatReply === true/);
+  const migration = fs.readFileSync(path.join(__dirname, "..", "src/migrations/090_device_chat_reply.sql"), "utf8");
+  assert.match(migration, /ADD COLUMN chat_reply/);
+});

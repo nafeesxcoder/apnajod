@@ -66,12 +66,12 @@ describe("calls ring like WhatsApp: the phone's own ringtone and volume", () => 
     expect(push).toContain("CallNotification.build(this, data)");
     expect(push).not.toContain("IncomingCallActivity");
     const plugin = read("plugins/withCallScreen.js");
-    expect(plugin).toContain('const FILES = ["CallMessagingService.kt"];');
+    expect(plugin).toContain('const FILES = ["CallMessagingService.kt", "ChatReplyReceiver.kt"];');
     expect(plugin).not.toContain('"android:name": ".IncomingCallActivity",');
     // The app shows over the lock screen while the call is on, and lets go after.
     const lock = read(ringer + "CallScreenLock.kt");
     expect(lock).toContain("activity.setShowWhenLocked(on)");
-    expect(read("src/features/chat/IncomingCallHost.tsx")).toContain("if (!incomingId && !busy) callRinger?.releaseLockScreen?.();");
+    expect(read("src/features/chat/IncomingCallHost.tsx")).toContain("hadCallRef.current = false;\n    callRinger?.releaseLockScreen?.();");
   });
 
   it("MainActivity lets a call show over the lock screen, when it opens and on a new link", () => {
@@ -137,8 +137,28 @@ describe("a volume key or the power key silences a ringing call, the notificatio
 
   it("asks once, on Android 14 and later, for full-screen calls so the screen lights up on the lock screen", () => {
     const prompt = read("src/features/app/FullScreenCallPrompt.tsx");
-    expect(prompt).toContain("if (!callRinger.canUseFullScreen()) setOpen(true);");
-    expect(prompt).toContain("apnajoda.fullscreen.asked");
+    expect(prompt).toContain('if (!callRinger.canUseFullScreen()) missing.push("fullScreen");');
+    expect(prompt).toContain("apnajoda.callswitches.asked");
     expect(read("src/app/MilaanApp.tsx")).toContain("<FullScreenCallPrompt />");
+  });
+
+  it("asks for Xiaomi's own lock screen and Autostart switches, and never on a build or phone without them", () => {
+    const prompt = read("src/features/app/FullScreenCallPrompt.tsx");
+    expect(prompt).toContain('if (callRinger.canShowOnLockScreen?.() === false) missing.push("lockScreen");');
+    expect(prompt).toContain('if (callRinger.canAutostart?.() === false || UNREADABLE_AUTOSTART.includes(callRinger.manufacturer())) missing.push("autostart");');
+    // Oppo, Realme, OnePlus and Vivo do not say whether Autostart is on.
+    expect(prompt).toContain('["oppo", "realme", "oneplus", "vivo", "huawei", "honor"]');
+    // Asked once ever: marked as soon as it is shown.
+    expect(prompt).toContain("if (asked || !first) {");
+    const native = read("modules/call-ringer/android/src/main/java/expo/modules/callringer/PhoneMakerPermissions.kt");
+    expect(native).toContain('if (!Build.MANUFACTURER.equals("xiaomi", ignoreCase = true)) return true');
+  });
+
+  it("the screen stays lit while a call rings over the lock screen, and no longer than that", () => {
+    const lock = read("modules/call-ringer/android/src/main/java/expo/modules/callringer/CallScreenLock.kt");
+    expect(lock).toContain("FLAG_KEEP_SCREEN_ON");
+    const host = read("src/features/chat/IncomingCallHost.tsx");
+    expect(host).toContain("callRinger?.keepScreenOn?.(true);");
+    expect(host).toContain("return () => callRinger?.keepScreenOn?.(false);");
   });
 });

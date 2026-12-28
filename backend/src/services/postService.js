@@ -360,8 +360,9 @@ async function purgeDeletedPosts(days = 30, batch = 200) {
   let removed = 0;
   for (;;) {
     const old = await query(
-      "SELECT id FROM posts WHERE deleted_at IS NOT NULL AND deleted_at < NOW(6) - INTERVAL ? DAY LIMIT ?",
-      [days, batch],
+      // LIMIT is written in, not bound: MySQL refuses a bound one here.
+      `SELECT id FROM posts WHERE deleted_at IS NOT NULL AND deleted_at < NOW(6) - INTERVAL ? DAY LIMIT ${Number(batch)}`,
+      [days],
     );
     if (!old.length) break;
     const ids = old.map((row) => row.id);

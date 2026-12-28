@@ -35,7 +35,8 @@ describe("a story someone mentioned you in: Add to your story, as on Instagram",
   it("the chat gives the card the person in the chat and a way to Home", () => {
     const chat = read("../chat/ChatFeature.tsx");
     expect(chat).toContain("partnerName={match.name}");
-    expect(chat).toContain('onOpenHome={() => navigate("home")}');
+    expect(chat).toContain('onOpenHome={() => actions.current.openHome()}');
+    expect(chat).toContain('openHome: () => navigate("home")');
   });
 
   it("the server is told which story the new one was added from", () => {

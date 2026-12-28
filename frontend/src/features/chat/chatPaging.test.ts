@@ -73,7 +73,7 @@ describe("chat paging: scrolling up in the chat", () => {
 describe("chat opens on the newest message", () => {
   it("does not ask for older messages until the list has been moved to the bottom", () => {
     // Opening the chat starts the list at the top; that must not count as the person scrolling up.
-    expect(chatFeature).toContain("listPositionedRef.current &&\n                contentOffset.y < 240 &&");
+    expect(chatFeature).toContain("listPositionedRef.current &&\n                !opening &&\n                contentOffset.y < 240 &&");
   });
 
   it("moves the list to the newest message without animation, so the top of the thread never shows", () => {
@@ -98,7 +98,7 @@ describe("chat opens on the newest message", () => {
       milaanApp.indexOf("fetchPersistedChatMessages(backendMatchId, { limit: CHAT_PAGE_SIZE })"),
       milaanApp.indexOf("const unsubscribe = subscribePersistedChatMessages("),
     );
-    const messagesSet = loader.indexOf("[matchId]: mergeChatMessageList(");
+    const messagesSet = loader.indexOf("joinNewestPage(list, page, CHAT_PAGE_SIZE)");
     const readySet = loader.indexOf("setChatReady((current) => ({ ...current, [matchId]: true }));");
     expect(messagesSet).toBeGreaterThan(-1);
     expect(readySet).toBeGreaterThan(messagesSet);

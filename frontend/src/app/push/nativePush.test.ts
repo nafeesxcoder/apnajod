@@ -20,7 +20,7 @@ describe("notifications in the phone app", () => {
 
   it("asks for permission, then sends the phone's Expo token to the server", () => {
     expect(native).toContain("await Notifications.requestPermissionsAsync()");
-    expect(native).toContain("await pushApi.saveDeviceToken(accessToken, token, Platform.OS, ringtoneForCalls());");
+    expect(native).toContain("await pushApi.saveDeviceToken(accessToken, token, Platform.OS, ringtoneForCalls(), hasReplyBox());");
     expect(native).toContain("incoming_calls_${r.key}");
   });
 
@@ -75,5 +75,53 @@ describe("replying from a chat notification", () => {
     const replyAt = handler.indexOf("sendNotificationReply(accessToken, response)");
     expect(replyAt).toBeGreaterThan(0);
     expect(replyAt).toBeLessThan(handler.indexOf("open(data)"));
+  });
+});
+
+describe("chat pushes with a Reply box on Android (v24+)", () => {
+  const service = read("../../../plugins/callScreen/CallMessagingService.kt");
+  const module = read("../../../modules/call-ringer/android/src/main/java/expo/modules/callringer/CallRingerModule.kt");
+
+  it("the messaging service hands a data-only chat push to Expo with its title, text and category", () => {
+    expect(service).toContain("super.onMessageReceived(chatMessage(remoteMessage) ?: remoteMessage)");
+    const fn = service.slice(service.indexOf("private fun chatMessage"));
+    expect(fn).toContain('fields["categoryId"] != "chat_message"');
+    expect(fn).toContain('listOf("title", "message", "categoryId", "channelId")');
+    expect(fn).toContain("RemoteMessage(extras)");
+  });
+
+  it("only a build that can show the box asks for data-only chat pushes", () => {
+    expect(module).toContain('Function("supportsChatReply")');
+    expect(native).toContain("callRinger?.supportsChatReply?.() === true");
+    expect(native).toContain("saveDeviceToken(accessToken, token, Platform.OS, ringtoneForCalls(), hasReplyBox())");
+  });
+
+  it("choosing another ringtone keeps the Reply box", () => {
+    expect(native).toContain("saveDeviceToken(accessToken, savedToken, Platform.OS, ringtoneForCalls(), hasReplyBox())");
+  });
+
+  it("answering or opening a chat closes all of its notifications", () => {
+    const receiver = read("../../../plugins/callScreen/ChatReplyReceiver.kt");
+    // Looked up before the send, so a message arriving meanwhile is not closed unseen.
+    expect(receiver.indexOf("val sameChat = othersOfChat(")).toBeLessThan(receiver.indexOf("if (send(url, key, id, text))"));
+    expect(receiver).toContain("sameChat.forEach");
+    expect(native).toContain("conversationId === peerId");
+    expect(app).toContain("return clearChatNotifications(conversationIdFor(conversationPartner));");
+  });
+
+  it("the reply is sent by the phone itself, so it works with the app closed", () => {
+    const receiver = read("../../../plugins/callScreen/ChatReplyReceiver.kt");
+    expect(receiver).toContain("class ChatReplyReceiver : NotificationsService()");
+    expect(receiver).toContain('optString("replyKey")');
+    // Sent here or handed to the app, never both.
+    expect(receiver).toMatch(/super\.onReceiveNotificationResponse\(context, intent\)\n\s*return/);
+    expect(receiver).toContain("showNotSent(context, identifier, content.title, text)");
+    // Android 15+ closes an answered notification only after it was posted anew.
+    expect(receiver).toMatch(/notify\(identifier, EXPO_ID, answered\)[\s\S]*cancel\(identifier, EXPO_ID\)/);
+    // No answer in time: asked again with the same id, which the server never sends twice.
+    expect(receiver).toContain("if (status in 400..499) return false");
+    const plugin = read("../../../plugins/withCallScreen.js");
+    expect(plugin).toContain('"android:name": ".ChatReplyReceiver", "android:exported": "false"');
+    expect(plugin).toContain('"android:priority": "1"');
   });
 });

@@ -25,6 +25,7 @@ import { Sheet } from "../../posts/PostSheets";
 import { SHARE_TEXT } from "../components/InviteCard";
 import { referralApi } from "../../../api/referralApi";
 import { profileApi } from "../../../api/profileApi";
+import { APP_VERSION } from "../../../app/appVersion";
 import { socialApi, type MutedPerson } from "../../../api/socialApi";
 import { storyApi } from "../../../api/storyApi";
 import { matchApi } from "../../../api/matchApi";
@@ -483,7 +484,7 @@ export function SettingsScreen({
                     Meaningful connections. Meaningful futures.
                   </Text>
                   <Text style={{ fontFamily: fonts.body, fontSize: 12, color: brand.onHeroSoft, marginTop: 4 }}>
-                    Version 1.0.0
+                    Version {APP_VERSION}
                   </Text>
                 </View>
               </LinearGradient>

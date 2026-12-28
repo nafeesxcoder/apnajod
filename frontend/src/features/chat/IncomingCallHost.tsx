@@ -12,7 +12,7 @@ import { matchFromSocialUser } from "../../domain/socialMatch";
 import { fonts } from "../../theme";
 import type { ChatMessage } from "../../storage";
 import { callSession, useCallSession } from "./callSession";
-import { onShowIncomingCall } from "./incomingCallBus";
+import { onIncomingCallOver, onShowIncomingCall, setIncomingCallShowing } from "./incomingCallBus";
 import { ringtone } from "./ringtones/ringtone";
 import { callRinger } from "../../../modules/call-ringer";
 
@@ -347,10 +347,38 @@ export function IncomingCallHost({ accessToken }: { accessToken: string }) {
     };
   }, [incomingId, busy]);
 
-  // A call that opened the app over the lock screen: once it is over, the lock screen is back.
   useEffect(() => {
-    if (!incomingId && !busy) callRinger?.releaseLockScreen?.();
+    setIncomingCallShowing(!!incomingId);
+    return () => setIncomingCallShowing(false);
+  }, [incomingId]);
+
+  // The screen stays lit while it rings (a locked phone goes dark after about 10 seconds).
+  useEffect(() => {
+    if (!incomingId || busy) return;
+    callRinger?.keepScreenOn?.(true);
+    return () => callRinger?.keepScreenOn?.(false);
   }, [incomingId, busy]);
+
+  // A call that opened the app over the lock screen: once it is over, the lock screen is back.
+  // Not before there was one: opened by a call, the app starts with none loaded yet, and
+  // letting go then would put the lock screen back over the ringing call.
+  const hadCallRef = useRef(false);
+  useEffect(() => {
+    if (incomingId || busy) {
+      hadCallRef.current = true;
+      return;
+    }
+    if (!hadCallRef.current) return;
+    hadCallRef.current = false;
+    callRinger?.releaseLockScreen?.();
+  }, [incomingId, busy]);
+  useEffect(
+    () =>
+      onIncomingCallOver(() => {
+        if (!hadCallRef.current) callRinger?.releaseLockScreen?.();
+      }),
+    [],
+  );
 
   useEffect(() => {
     if (!incomingId || busy || autoAcceptCallIdRef.current !== incomingId) return;

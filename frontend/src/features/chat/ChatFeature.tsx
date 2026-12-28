@@ -36,10 +36,14 @@ import { Pressable } from "../../components/Pressable";
 import type { GestureResponderEvent } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import Ionicons from "@expo/vector-icons/Ionicons";
+import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { Image as ExpoImage } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { useBackToClose } from "../../app/navigation/useBackToClose";
 import { ChatBackdrop } from "./ChatBackdrop";
+import { reactionPosition } from "./reactionPosition";
+import { QuickReactionBar, ReactionPill } from "./ReactionMotion";
+import { MessageEditor } from "./MessageEditor";
 import { StoryMentionCard } from "./StoryMentionCard";
 import { MediaViewer } from "./MediaViewer";
 import { openSaved, readSaved, saveFile, type SavedFile } from "./chatDownloads";
@@ -105,11 +109,12 @@ import type {
   CoupleChatSettings,
   DatePlanStatus,
 } from "../../storage";
-import { colors, fonts, palette, radius } from "../../theme";
-import { receiptColor, receiptIcon, receiptLabel } from "./receipt";
+import { colors, fonts, palette } from "../../theme";
+import { receiptColor, receiptIcon, receiptLabel, type ReceiptState } from "./receipt";
 import { APP_MAX_WIDTH, CHAT_LIST_WIDTH, RAIL_WIDTH } from "../../layout/breakpoints";
 import { useLayout } from "../../layout/useLayout";
 import { useKeyboardInset } from "../../layout/useKeyboardInset";
+import { useSheetLift } from "../../layout/useSheetLift";
 import {
   aiStyles,
   chatPremiumStyles,
@@ -142,6 +147,9 @@ import {
 } from "../../domain/chatMediaCatalog";
 import {
   buildPrivacySafeLinkPreview,
+  CHAT_TEXT_LIMIT,
+  parseQuotedReply,
+  quotedReplyText,
   gifLibraryStorageKey,
   isConversationMuted,
   mergeGifRecents,
@@ -150,6 +158,7 @@ import {
   type GifLibraryEntry,
 } from "../../domain/chatExperience";
 import { dateLifecycleCopy } from "../../domain/dateLifecycle";
+import { furthestStatus } from "../../domain/chatMessageList";
 import { conversationIdFor, profileIdFor } from "../../domain/matchIdentity";
 import { openKundli, openKundliEditor } from "../kundli/kundliStore";
 import {
@@ -645,15 +654,6 @@ const parseGameReply = (message: ChatMessage): GameReplyPayload | null => {
     answer: parts.slice(3).join("|"),
   };
 };
-const parseQuotedReply = (text?: string) => {
-  if (!text?.startsWith("↩REPLY|")) return null;
-  const parts = text.split("|");
-  return {
-    parentId: parts[1] ?? "",
-    quote: parts[2] ?? "Message",
-    body: parts.slice(3).join("|"),
-  };
-};
 const coupleGames: CoupleGame[] = [
   {
     id: "truth-dare",
@@ -822,18 +822,6 @@ function startLiveLocationShare(accessToken: string, conversationId: string, mes
 function stopLiveLocationShare(accessToken: string, conversationId: string, messageId: string) {
   stopLiveWatch(messageId);
   void chatApi.stopLiveLocation(accessToken, conversationId, messageId).catch(() => undefined);
-}
-
-// A tick can only move forward (sent -> delivered -> read). Local overrides
-// used to always win, which pinned sent messages to a single grey tick even
-// after the server reported them delivered/read.
-const statusRank: Record<string, number> = { sent: 0, delivered: 1, read: 2 };
-function furthestStatus(
-  local: ChatMessage["status"] | undefined,
-  server: ChatMessage["status"],
-): ChatMessage["status"] {
-  if (!local) return server;
-  return (statusRank[local] ?? 0) >= (statusRank[server] ?? 0) ? local : server;
 }
 
 const maxChatFileBytes = 100 * 1024 * 1024;
@@ -1309,12 +1297,27 @@ export function ChatScreen({
   // for after that, when the person scrolls up.
   const listPositionedRef = useRef(false);
   const [listPositioned, setListPositioned] = useState(false);
+  // A long chat is still being laid out after that first move: each part that lands makes
+  // the list longer, and one move leaves the person at the top of it. So for a moment after
+  // opening, the list stays on the newest message, until the person scrolls it themselves.
+  const openingUntil = useRef(0);
+  const openingTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const positionAtBottom = () => {
     if (listPositionedRef.current) return;
     listPositionedRef.current = true;
+    nearBottomRef.current = true;
+    openingUntil.current = Date.now() + 4000;
     messagesRef.current?.scrollToEnd({ animated: false });
     setTimeout(() => setListPositioned(true), 30);
+    // The size event can come before the phone has drawn the longer list, and then that move
+    // stops short with no later event to repeat it. So look again a few times while opening.
+    openingTimers.current = [120, 350, 800, 1600, 3000].map((delay) =>
+      setTimeout(() => {
+        if (Date.now() < openingUntil.current) messagesRef.current?.scrollToEnd({ animated: false });
+      }, delay),
+    );
   };
+  useEffect(() => () => openingTimers.current.forEach(clearTimeout), []);
   useEffect(() => {
     if (!messagesReady) return;
     // Fallback for when the newest page adds nothing new and the list does not resize.
@@ -1514,6 +1517,16 @@ export function ChatScreen({
     createdAt: Date.now(),
     status: "sent",
   });
+  // The name over a quoted message, like WhatsApp: "You" or the other person.
+  const mineById = useMemo(
+    () => new Map(messages.map((message) => [message.id, message.mine !== false])),
+    [messages],
+  );
+  const quoteAuthorOf = (message: ChatMessage) => {
+    const parentId = message.type === "text" ? parseQuotedReply(message.text)?.parentId : undefined;
+    const parentMine = parentId ? mineById.get(parentId) : undefined;
+    return parentMine === undefined ? undefined : parentMine ? "You" : displayName;
+  };
   const messageSummary = (message: ChatMessage) => {
     const sticker = parseStickerPayload(message.text);
     return message.text?.startsWith("🎮GAME|")
@@ -1547,14 +1560,9 @@ export function ChatScreen({
     // The person's own message always scrolls into view.
     nearBottomRef.current = true;
     holdAutoScrollUntil.current = 0;
-    setDeliveryOverrides((current) => ({ ...current, [message.id]: "sent" }));
+    // It is in the chat at once. If it cannot go, it stays there and says so.
     const sent = await onSend(message);
-    if (!sent) {
-      setChatError(
-        "Message was not confirmed. Check your connection and try again.",
-      );
-      return false;
-    }
+    if (!sent) return false;
     if (connectionOnline && isChatPreview) {
       const deliveredTimer = setTimeout(() => {
         setDeliveryOverrides((current) => ({
@@ -1582,11 +1590,15 @@ export function ChatScreen({
     fileName: string;
     mimeType?: string | null;
     build: (uri: string) => Omit<ChatMessage, "id" | "createdAt" | "status">;
-  }) => {
+  }): Promise<boolean> => {
     const placeholder: ChatMessage = {
       ...createMessage(opts.build(opts.localUri)),
       uploading: true,
     };
+    const removePlaceholder = () =>
+      setUploadingMessages((current) =>
+        current.filter((item) => item.id !== placeholder.id),
+      );
     const controller = new AbortController();
     mediaUploadCancels.set(placeholder.id, () => controller.abort());
     setUploadingMessages((current) => [...current, placeholder]);
@@ -1602,10 +1614,28 @@ export function ChatScreen({
             opts.mimeType,
           )
         : opts.localUri;
-      if (controller.signal.aborted) return false;
-      return await dispatchMessage(createMessage(opts.build(uploadedUri)));
+      if (controller.signal.aborted) {
+        removePlaceholder();
+        return false;
+      }
+      // The real message takes the loader's place, in the same moment.
+      removePlaceholder();
+      return await dispatchMessage({
+        ...createMessage(opts.build(uploadedUri)),
+        id: placeholder.id,
+      });
     } catch (error) {
-      if (!controller.signal.aborted) {
+      if (controller.signal.aborted) removePlaceholder();
+      else {
+        // A photo or voice note that did not upload stays, to be tried again.
+        uploadRetries.current.set(placeholder.id, () => void sendMediaWithLoader(opts));
+        setUploadingMessages((current) =>
+          current.map((item) =>
+            item.id === placeholder.id
+              ? { ...item, uploading: undefined, sendState: "failed" }
+              : item,
+          ),
+        );
         setChatError(
           error instanceof Error
             ? error.message
@@ -1615,10 +1645,41 @@ export function ChatScreen({
       return false;
     } finally {
       mediaUploadCancels.delete(placeholder.id);
-      setUploadingMessages((current) =>
-        current.filter((item) => item.id !== placeholder.id),
-      );
     }
+  };
+  const uploadRetries = useRef(new Map<string, () => void>());
+  /** Your own message the server does not have: try again, or remove it. */
+  const openUnsent = (message: ChatMessage) => {
+    if (message.sendState === "sending") return;
+    const retryUpload = uploadRetries.current.get(message.id);
+    const removeUpload = () => {
+      uploadRetries.current.delete(message.id);
+      setUploadingMessages((current) => current.filter((item) => item.id !== message.id));
+    };
+    const retry = () => {
+      if (retryUpload) {
+        removeUpload();
+        retryUpload();
+      } else void dispatchMessage(message);
+    };
+    // A browser has no such dialog here; a tap simply tries again.
+    if (Platform.OS === "web") return retry();
+    Alert.alert(
+      "Message not sent",
+      message.sendState === "waiting"
+        ? "It will be sent when you are back online."
+        : undefined,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: () => (retryUpload ? removeUpload() : void onDelete(message.id)),
+        },
+        { text: "Try again", onPress: retry },
+      ],
+      { cancelable: true },
+    );
   };
   const insertEmojiAtCursor = (emoji: string) => {
     const { start, end } = textSelectionRef.current;
@@ -1663,15 +1724,19 @@ export function ChatScreen({
       }
     }, 1400);
   };
+  /** Reply to a message, with the keyboard up right away. */
+  const startReply = (message: ChatMessage) => {
+    setReplyTarget(message);
+    // After the menu it was chosen from has closed; a closing menu takes the keyboard with it.
+    setTimeout(() => chatInputRef.current?.focus(), 250);
+  };
   const sendText = async () => {
     const value = text.trim();
     if (!value) return;
     const messageText = replyTarget
-      ? `↩REPLY|${replyTarget.id}|${messageSummary(replyTarget).slice(0, 64)}|${value}`
+      ? quotedReplyText(replyTarget.id, messageSummary(replyTarget), value)
       : value;
-    const previousReplyTarget = replyTarget;
-    // Clear the box right away (no "sending" clock on the button); if the
-    // server doesn't confirm, put the text back so nothing is lost.
+    // The message moves from the box into the chat, where it says if it could not be sent.
     setText("");
     setReplyTarget(null);
     setShowEmoji(false);
@@ -1685,13 +1750,7 @@ export function ChatScreen({
     }
     // Refocus synchronously (inside the tap) so mobile browsers keep the keyboard.
     if (!showEmoji) chatInputRef.current?.focus();
-    const sent = await dispatchMessage(
-      createMessage({ type: "text", text: messageText }),
-    );
-    if (!sent) {
-      setText((current) => current || value);
-      setReplyTarget((current) => current ?? previousReplyTarget);
-    }
+    await dispatchMessage(createMessage({ type: "text", text: messageText }));
   };
   // A festival theme on now: one tap sends a festive wish card.
   const festival = useFestival();
@@ -2278,43 +2337,60 @@ export function ChatScreen({
               },
             ]
           : messages;
-  const previewMessages: ChatMessage[] = uploadingMessages.length
-    ? [...previewMessagesBase, ...uploadingMessages]
-    : previewMessagesBase;
+  const previewMessages: ChatMessage[] = useMemo(
+    () =>
+      uploadingMessages.length
+        ? [...previewMessagesBase, ...uploadingMessages]
+        : previewMessagesBase,
+    [previewMessagesBase, uploadingMessages],
+  );
   const recordingUiActive =
     recorderState.isRecording || recordingPreviewVisible;
   const recordingDurationMs = recordingPreviewVisible
     ? 7800
     : recorderState.durationMillis;
-  const gameRepliesByParent = previewMessages.reduce<
-    Record<string, ChatMessage[]>
-  >((groups, message) => {
-    const reply = parseGameReply(message);
-    if (reply) {
-      groups[reply.parentId] = [...(groups[reply.parentId] ?? []), message];
-    }
-    return groups;
-  }, {});
-  const topLevelMessages = previewMessages.filter(
-    (message) =>
-      !parseGameReply(message) &&
-      !hiddenMessageIds.includes(message.id) &&
-      !message.hiddenForMe,
+  // Worked out when the messages change, not on every key typed.
+  const gameRepliesByParent = useMemo(
+    () =>
+      previewMessages.reduce<Record<string, ChatMessage[]>>((groups, message) => {
+        const reply = parseGameReply(message);
+        if (reply) (groups[reply.parentId] ??= []).push(message);
+        return groups;
+      }, {}),
+    [previewMessages],
   );
-  const visibleMessages = normalizedSearch
-    ? topLevelMessages.filter(
-        (message) =>
-          messageSummary(message).toLowerCase().includes(normalizedSearch) ||
-          (gameRepliesByParent[message.id] ?? []).some((reply) =>
-            messageSummary(reply).toLowerCase().includes(normalizedSearch),
-          ),
-      )
-    : topLevelMessages;
-  const pinnedMessages = previewMessages
-    .filter((message) => !!message.pinnedAt && !message.deletedForEveryone)
-    .sort((a, b) => (b.pinnedAt ?? 0) - (a.pinnedAt ?? 0));
+  const visibleMessages = useMemo(() => {
+    const hidden = new Set(hiddenMessageIds);
+    const topLevelMessages = previewMessages.filter(
+      (message) =>
+        !parseGameReply(message) && !hidden.has(message.id) && !message.hiddenForMe,
+    );
+    return normalizedSearch
+      ? topLevelMessages.filter(
+          (message) =>
+            messageSummary(message).toLowerCase().includes(normalizedSearch) ||
+            (gameRepliesByParent[message.id] ?? []).some((reply) =>
+              messageSummary(reply).toLowerCase().includes(normalizedSearch),
+            ),
+        )
+      : topLevelMessages;
+  }, [previewMessages, hiddenMessageIds, normalizedSearch, gameRepliesByParent]);
+  const pinnedMessages = useMemo(
+    () =>
+      previewMessages
+        .filter(
+          (message) =>
+            !!message.pinnedAt && !message.deletedForEveryone && !message.hiddenForMe,
+        )
+        .sort((a, b) => (b.pinnedAt ?? 0) - (a.pinnedAt ?? 0)),
+    [previewMessages],
+  );
   const selectedMessage =
     previewMessages.find((message) => message.id === selectedMessageId) ?? null;
+  // Load the top bar's icon font with the chat, so the first long press does not show an empty bar.
+  useEffect(() => {
+    MaterialCommunityIcons.loadFont().catch(() => undefined);
+  }, []);
   // The "more" sheet opens from the top bar; it is shut whenever the selection goes.
   const [actionMenuOpen, setActionMenuOpen] = useState(false);
   const [deleteMenuOpen, setDeleteMenuOpen] = useState(false);
@@ -2330,6 +2406,26 @@ export function ChatScreen({
     setQuickReactFor(null);
     setSelectedMessageId(null);
   };
+  // The reaction bar is drawn inside the chat, not in a Modal: a Modal takes the window's focus,
+  // and on Android that closed the keyboard on every long press. Back closes it, as before.
+  useBackToClose(!!quickReactFor, closeQuickReact);
+  useEffect(() => {
+    if (!quickReactFor || Platform.OS !== "android") return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      closeQuickReact();
+      return true;
+    });
+    return () => sub.remove();
+  }, [quickReactFor]);
+  // Back with the emoji panel open closes the panel, not the chat.
+  useEffect(() => {
+    if (!showEmoji || Platform.OS !== "android") return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      setShowEmoji(false);
+      return true;
+    });
+    return () => sub.remove();
+  }, [showEmoji]);
   const closeEmojiPicker = () => {
     setEmojiPickerOpen(false);
     setSelectedMessageId(null);
@@ -2361,7 +2457,7 @@ export function ChatScreen({
           onPress={closeQuickReact}
           style={selectBar.button}
         >
-          <Ionicons name="arrow-back" size={22} color="#1F2A36" />
+          <MaterialCommunityIcons name="arrow-left" size={24} color="#1F2A36" />
         </Pressable>
         <Text style={selectBar.count}>1</Text>
         <View style={selectBar.spacer} />
@@ -2371,13 +2467,34 @@ export function ChatScreen({
           hitSlop={8}
           onPress={() => {
             setQuickReactFor(null);
-            setReplyTarget(selectedMessage);
+            startReply(selectedMessage);
             setSelectedMessageId(null);
           }}
           style={selectBar.button}
         >
-          <Ionicons name="arrow-undo-outline" size={22} color="#1F2A36" />
+          <MaterialCommunityIcons name="reply-outline" size={25} color="#1F2A36" />
         </Pressable>
+        {/* Edit sits on the bar, as in WhatsApp, for the same messages the menu offers it on:
+            your own text messages, not game invites. */}
+        {selectedMessage.mine !== false &&
+          selectedMessage.type === "text" &&
+          !selectedMessage.text?.startsWith("🎮") &&
+          !selectedMessage.text?.startsWith("✨STICKER|") &&
+          !selectedMessage.deletedForEveryone && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Edit"
+              hitSlop={8}
+              onPress={() => {
+                setQuickReactFor(null);
+                setEditTarget(selectedMessage);
+                setSelectedMessageId(null);
+              }}
+              style={selectBar.button}
+            >
+              <MaterialCommunityIcons name="pencil-outline" size={24} color="#1F2A36" />
+            </Pressable>
+          )}
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={selectedMessage.starredByMe ? "Unstar" : "Star"}
@@ -2388,9 +2505,9 @@ export function ChatScreen({
           }}
           style={selectBar.button}
         >
-          <Ionicons
+          <MaterialCommunityIcons
             name={selectedMessage.starredByMe ? "star" : "star-outline"}
-            size={21}
+            size={24}
             color="#1F2A36"
           />
         </Pressable>
@@ -2404,7 +2521,7 @@ export function ChatScreen({
           }}
           style={selectBar.button}
         >
-          <Ionicons name="trash-outline" size={21} color="#1F2A36" />
+          <MaterialCommunityIcons name="trash-can-outline" size={24} color="#1F2A36" />
         </Pressable>
         <Pressable
           accessibilityRole="button"
@@ -2416,7 +2533,7 @@ export function ChatScreen({
           }}
           style={selectBar.button}
         >
-          <Ionicons name="arrow-redo-outline" size={22} color="#1F2A36" />
+          <MaterialCommunityIcons name="share-outline" size={25} color="#1F2A36" />
         </Pressable>
         <Pressable
           accessibilityRole="button"
@@ -2428,7 +2545,7 @@ export function ChatScreen({
           }}
           style={selectBar.button}
         >
-          <Ionicons name="ellipsis-vertical" size={20} color="#1F2A36" />
+          <MaterialCommunityIcons name="dots-vertical" size={24} color="#1F2A36" />
         </Pressable>
       </SafeAreaView>
     );
@@ -2443,9 +2560,7 @@ export function ChatScreen({
       );
       return;
     }
-    // A new selection starts with a long press, as in WhatsApp; a tap only
-    // clears the message that is already selected.
-    setSelectedMessageId((current) => (current === message.id ? null : current));
+    setSelectedMessageId(null);
   };
   const startMultiSelect = (message?: ChatMessage) => {
     setMultiSelectMode(true);
@@ -2459,35 +2574,65 @@ export function ChatScreen({
   const reactToMessage = async (messageId: string, reaction: string) => {
     const current = previewMessages.find((item) => item.id === messageId);
     const next = current?.reactions?.me === reaction ? null : reaction;
-    await onMessageState(messageId, { reaction: next });
+    // Closes at once; the reaction is already on the message.
     setSelectedMessageId(null);
+    await onMessageState(messageId, { reaction: next });
   };
-  // Two taps on the same message within a moment react with a heart; one tap
-  // waits that moment before it selects, so the two never clash.
-  const lastTapRef = useRef<{ id: string; at: number; timer: ReturnType<typeof setTimeout> } | null>(null);
+  // Single taps never start a selection. A double tap still reacts immediately.
+  const lastTapRef = useRef<{ id: string; at: number } | null>(null);
   const handleBubbleTap = (message: ChatMessage) => {
+    if (multiSelectMode || selectedMessageId) {
+      lastTapRef.current = null;
+      selectMessage(message);
+      return;
+    }
+    if (message.deletedForEveryone) return;
     const last = lastTapRef.current;
-    if (last && last.id === message.id && Date.now() - last.at < 300) {
-      clearTimeout(last.timer);
+    const now = Date.now();
+    if (last?.id === message.id && now - last.at < 300) {
       lastTapRef.current = null;
       void reactToMessage(message.id, "❤️");
       return;
     }
-    const timer = setTimeout(() => {
+    lastTapRef.current = { id: message.id, at: now };
+  };
+  // What a message row can do. The rows get this one object for good, so a key typed in the
+  // box, or a message somewhere else in the chat, does not draw all of them again.
+  const rowActions = useRef<RowActions>(null as unknown as RowActions);
+  rowActions.current = {
+    laidOut: (id, y) => {
+      messageOffsets.current[id] = y;
+    },
+    openHome: () => navigate("home"),
+    jumpTo: (id) => jumpToMessage(id),
+    gameReply: (message, answer) => sendGameReply(message, answer),
+    openGame: (id) => setPlayGameId(id),
+    date: (message, action) => void dateAction(message, action),
+    vote: (message, choice) => void votePoll(message, choice),
+    openLudo: (id) => onOpenLudo?.(id),
+    tap: handleBubbleTap,
+    reply: startReply,
+    edit: setEditTarget,
+    openMedia: setViewerMessage,
+    unsent: openUnsent,
+    hold: (message, event) => {
+      if (multiSelectMode || message.deletedForEveryone) return;
+      const { pageX, pageY } = event.nativeEvent;
       lastTapRef.current = null;
-      selectMessage(message);
-    }, 300);
-    lastTapRef.current = { id: message.id, at: Date.now(), timer };
+      setQuickReactFor({ message, pageX, pageY });
+      // A long press also selects the message, which brings up the top bar.
+      setSelectedMessageId(message.id);
+    },
   };
   const toggleStar = async (messageId: string) => {
     const current = previewMessages.find((item) => item.id === messageId);
-    await onMessageState(messageId, { starred: !current?.starredByMe });
     setSelectedMessageId(null);
+    await onMessageState(messageId, { starred: !current?.starredByMe });
   };
   const togglePin = async (messageId: string) => {
     const current = previewMessages.find((item) => item.id === messageId);
-    await onMessageState(messageId, { pinned: !current?.pinnedAt });
     setSelectedMessageId(null);
+    await onMessageState(messageId, { pinned: !current?.pinnedAt });
   };
   // Clear chat: asks first, then every message goes from your side (the other person keeps theirs).
   const clearChat = () => {
@@ -2626,6 +2771,7 @@ export function ChatScreen({
     if (typeof y === "number") {
       holdAutoScrollUntil.current = Date.now() + 3000;
       nearBottomRef.current = false;
+      openingUntil.current = 0;
       messagesRef.current?.scrollTo({ y: Math.max(0, y - 90), animated: true });
       setHighlightedMessageId(null);
       setTimeout(() => setHighlightedMessageId(messageId), 250);
@@ -2642,6 +2788,7 @@ export function ChatScreen({
         <SafeAreaView
           // The header reaches up under the status bar itself, so the top is left out here.
           edges={["left", "right"]}
+          importantForAccessibility={editTarget ? "no-hide-descendants" : "auto"}
           style={[
             chatPremiumStyles.safeArea,
             { backgroundColor: "transparent" },
@@ -2746,8 +2893,9 @@ export function ChatScreen({
                   numberOfLines={1}
                   style={{
                     flexShrink: 1,
-                    fontFamily: fonts.display,
-                    fontSize: 17,
+                    fontFamily: "Mukta_600SemiBold",
+                    fontSize: 19,
+                    lineHeight: 25,
                     color: colors.text,
                   }}
                 >
@@ -2782,7 +2930,7 @@ export function ChatScreen({
                         : palette.slate,
                   }}
                 />
-                <Text numberOfLines={1} style={{ fontSize: 12, color: colors.muted }}>
+                <Text numberOfLines={1} style={{ fontFamily: "Mukta_500Medium", fontSize: 13.5, lineHeight: 18, color: colors.muted }}>
                   {presenceLabel || "Online"}
                 </Text>
               </View>
@@ -2972,15 +3120,17 @@ export function ChatScreen({
               handleBottomNavScroll(event);
               const { contentOffset, contentSize, layoutMeasurement } =
                 event.nativeEvent;
+              const opening = Date.now() < openingUntil.current;
               const atBottom =
                 contentOffset.y + layoutMeasurement.height >=
                 contentSize.height - 160;
-              if (atBottom || Date.now() > followingBottomUntil.current)
+              if (atBottom || (!opening && Date.now() > followingBottomUntil.current))
                 nearBottomRef.current = atBottom;
               scrollOffsetRef.current = contentOffset.y;
               // Near the top: fetch the page of older messages before it (one at a time).
               if (
                 listPositionedRef.current &&
+                !opening &&
                 contentOffset.y < 240 &&
                 hasOlderMessages &&
                 !loadingOlderMessages &&
@@ -2998,6 +3148,9 @@ export function ChatScreen({
                 onLoadOlderMessages();
               }
             }}
+            onScrollBeginDrag={() => {
+              openingUntil.current = 0;
+            }}
             scrollEventThrottle={16}
             keyboardShouldPersistTaps="handled"
             // Never "on-drag" on the web: react-native-web dismisses the
@@ -3012,10 +3165,20 @@ export function ChatScreen({
                   ? "on-drag"
                   : "none"
             }
+            onLayout={() => {
+              // The list got shorter (reply bar, keyboard): keep the newest message in view.
+              // One frame later, once the phone has the new height too.
+              if (listPositionedRef.current && nearBottomRef.current)
+                requestAnimationFrame(() => messagesRef.current?.scrollToEnd({ animated: false }));
+            }}
             onContentSizeChange={(_width, height) => {
               contentHeightRef.current = height;
               if (!listPositionedRef.current) {
                 if (messagesReady) positionAtBottom();
+                return;
+              }
+              if (Date.now() < openingUntil.current) {
+                messagesRef.current?.scrollToEnd({ animated: false });
                 return;
               }
               const anchor = olderAnchorRef.current;
@@ -3055,64 +3218,33 @@ export function ChatScreen({
               </View>
             )}
             {visibleMessages.map((message) => (
-              <View
+              <MessageRow
                 key={message.id}
-                onLayout={(event) => {
-                  messageOffsets.current[message.id] =
-                    event.nativeEvent.layout.y;
-                }}
-                style={[
-                  chatStyles.messageGroup,
-                  (highlightedMessageId === message.id ||
-                    selectedMessageIds.includes(message.id)) &&
-                    chatStyles.messageGroupSelected,
-                ]}
-              >
-                <ChatBubble
-                  message={message}
-                  conversationId={conversationIdFor(match)}
-                  partnerName={match.name}
-                  onOpenHome={() => navigate("home")}
-                  status={furthestStatus(
-                    deliveryOverrides[message.id],
-                    message.status,
-                  )}
-                  accent={activeTheme.accent}
-                  reaction={
-                    message.reactions?.partner ||
-                    message.reactions?.me ||
-                    undefined
-                  }
-                  starred={message.starredByMe}
-                  pinned={!!message.pinnedAt}
-                  selected={selectedMessageIds.includes(message.id)}
-                  gameReplies={gameRepliesByParent[message.id] ?? []}
-                  onReplyJump={jumpToMessage}
-                  onGameReply={(answer) => sendGameReply(message, answer)}
-                  onOpenLiveGame={
-                    accessToken && !isCoupleMode ? (id) => setPlayGameId(id) : undefined
-                  }
-                  onDateAction={accessToken ? (action) => void dateAction(message, action) : undefined}
-                  onPollVote={accessToken ? (choice) => void votePoll(message, choice) : undefined}
-                  accessToken={accessToken}
-                  onOpenLudo={onOpenLudo}
-                  onPress={() => handleBubbleTap(message)}
-                  onSwipeReply={() => setReplyTarget(message)}
-                  onSwipeEdit={
-                    message.mine !== false && message.type === "text"
-                      ? () => setEditTarget(message)
-                      : undefined
-                  }
-                  onOpenMedia={(opened) => setViewerMessage(opened)}
-                  onQuickReact={(event) => {
-                    if (multiSelectMode || message.deletedForEveryone) return;
-                    const { pageX, pageY } = event.nativeEvent;
-                    setQuickReactFor({ message, pageX, pageY });
-                    // A long press also selects the message, which brings up the top bar.
-                    setSelectedMessageId(message.id);
-                  }}
-                />
-              </View>
+                message={message}
+                actions={rowActions}
+                status={furthestStatus(
+                  deliveryOverrides[message.id],
+                  message.status,
+                )}
+                quoteAuthor={quoteAuthorOf(message)}
+                gameReplies={gameRepliesByParent[message.id] ?? NO_REPLIES}
+                picked={selectedMessageId === message.id}
+                selected={selectedMessageIds.includes(message.id)}
+                highlighted={highlightedMessageId === message.id}
+                canSwipeEdit={!multiSelectMode}
+                canPlay={!!accessToken && !isCoupleMode}
+                canOpenLudo={!!onOpenLudo}
+                accent={activeTheme.accent}
+                partnerName={match.name}
+                conversationId={conversationIdFor(match)}
+                accessToken={accessToken}
+                minute={
+                  // These two show a time that goes on: "5 min ago", "10 min left".
+                  message.type === "call" || message.type === "location"
+                    ? Math.floor(Date.now() / 60000)
+                    : 0
+                }
+              />
             ))}
             <MediaViewer
               visible={!!viewerMessage}
@@ -3392,41 +3524,6 @@ export function ChatScreen({
                   ))}
               </View>
             )}
-            {showEmoji && (
-              <EmojiMediaPanel
-                onEmoji={insertEmojiAtCursor}
-                onGif={sendGif}
-                onSticker={sendEmojiSticker}
-              />
-            )}
-            {replyTarget && (
-              <View style={chatStyles.replyPreview}>
-                <View style={chatStyles.replyAccent} />
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Jump to the message you're replying to"
-                  style={{ flex: 1 }}
-                  onPress={() => jumpToMessage(replyTarget.id)}
-                >
-                  <Text style={chatStyles.replyTitle}>
-                    {replyTarget.mine !== false
-                      ? "Replying to your message"
-                      : `Replying to ${displayName}`}
-                  </Text>
-                  <Text numberOfLines={1} style={chatStyles.replyText}>
-                    {messageSummary(replyTarget)}
-                  </Text>
-                </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Cancel reply"
-                  hitSlop={accessibilityHitSlop}
-                  onPress={() => setReplyTarget(null)}
-                >
-                  <Ionicons name="close" size={20} color={colors.muted} />
-                </Pressable>
-              </View>
-            )}
             {festival && !recordingUiActive && !alreadyWished(messages, festival.key) && (
               <FestivalWishChip theme={festival} onSend={sendFestivalWish} />
             )}
@@ -3449,56 +3546,78 @@ export function ChatScreen({
               <View
                 style={{
                   flexDirection: "row",
-                  alignItems: "center",
-                  paddingHorizontal: 12,
-                  paddingTop: 10,
+                  alignItems: "flex-end",
+                  paddingHorizontal: 8,
+                  paddingTop: 8,
                   // The bar runs down to the bottom of the screen, so the phone's bottom bar sits on it, not on a strip.
-                  paddingBottom: insets.bottom + 10,
+                  paddingBottom: (showEmoji ? 0 : insets.bottom) + 8,
                   backgroundColor: palette.paperBase,
-                  borderTopWidth: 1,
-                  borderTopColor: palette.rule,
-                  gap: 10,
+                  gap: 7,
                 }}
               >
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={
-                    showEmoji ? "Show keyboard" : "Emoji, GIFs and stickers"
-                  }
-                  hitSlop={accessibilityHitSlop}
-                  onPress={() => {
-                    setShowAttachments(false);
-                    setAttachmentPage("main");
-                    if (showEmoji) {
-                      setShowEmoji(false);
-                      chatInputRef.current?.focus();
-                    } else {
-                      chatInputRef.current?.blur();
-                      setShowEmoji(true);
-                    }
-                  }}
-                >
-                  <Ionicons
-                    name={showEmoji ? "keypad-outline" : "happy-outline"}
-                    size={24}
-                    color={palette.crimson}
-                  />
-                </Pressable>
-
                 <View
                   style={{
+                    // One box, like WhatsApp: the message being replied to sits on top of what you type.
                     flex: 1,
-                    flexDirection: "row",
-                    alignItems: "center",
-                    backgroundColor: palette.paperSand,
+                    backgroundColor: palette.paper,
                     borderWidth: 1,
                     borderColor: palette.rule,
-                    borderRadius: radius.pill,
-                    paddingHorizontal: 14,
-                    paddingVertical: 2,
-                    gap: 6,
+                    borderRadius: 24,
+                    overflow: "hidden",
                   }}
                 >
+                  {replyTarget && (
+                    <View style={chatStyles.replyPreview}>
+                      <View style={chatStyles.replyAccent} />
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Jump to the message you're replying to"
+                        style={{ flex: 1 }}
+                        onPress={() => jumpToMessage(replyTarget.id)}
+                      >
+                        <Text numberOfLines={1} style={chatStyles.replyTitle}>
+                          {replyTarget.mine !== false ? "You" : displayName}
+                        </Text>
+                        <Text numberOfLines={1} style={chatStyles.replyText}>
+                          {messageSummary(replyTarget)}
+                        </Text>
+                      </Pressable>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Cancel reply"
+                        hitSlop={accessibilityHitSlop}
+                        onPress={() => setReplyTarget(null)}
+                      >
+                        <Ionicons name="close" size={20} color={colors.muted} />
+                      </Pressable>
+                    </View>
+                  )}
+                  <View style={{ flexDirection: "row", alignItems: "flex-end", paddingLeft: 4, paddingRight: 6 }}>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={
+                        showEmoji ? "Show keyboard" : "Emoji, GIFs and stickers"
+                      }
+                      hitSlop={accessibilityHitSlop}
+                      onPress={() => {
+                        setShowAttachments(false);
+                        setAttachmentPage("main");
+                        if (showEmoji) {
+                          setShowEmoji(false);
+                          chatInputRef.current?.focus();
+                        } else {
+                          chatInputRef.current?.blur();
+                          setShowEmoji(true);
+                        }
+                      }}
+                      style={{ width: 40, height: 46, alignItems: "center", justifyContent: "center" }}
+                    >
+                      {showEmoji ? (
+                        <MaterialCommunityIcons name="keyboard-outline" size={25} color={palette.crimson} />
+                      ) : (
+                        <Ionicons name="happy-outline" size={24} color={palette.crimson} />
+                      )}
+                    </Pressable>
                   <TextInput
                     ref={chatInputRef}
                     accessibilityLabel="Type a message"
@@ -3513,18 +3632,20 @@ export function ChatScreen({
                       setAttachmentPage("main");
                     }}
                     placeholder="Message…"
-                    placeholderTextColor="#9AA4AF"
+                    placeholderTextColor="#5B5478"
                     multiline
-                    maxLength={4000}
+                    maxLength={CHAT_TEXT_LIMIT}
                     style={[
                       {
                         flex: 1,
-                        fontSize: 15,
+                        fontFamily: "Mukta_500Medium",
+                        fontSize: 17,
+                        lineHeight: 24,
                         color: colors.text,
-                        maxHeight: 110,
-                        minHeight: 30,
-                        paddingVertical: 6,
-                        paddingHorizontal: 6,
+                        maxHeight: 126,
+                        minHeight: 46,
+                        paddingVertical: 9,
+                        paddingHorizontal: 4,
                         textAlignVertical: "center",
                       },
                       Platform.OS === "web"
@@ -3542,7 +3663,7 @@ export function ChatScreen({
                       setAttachmentPage("main");
                       setShowAttachments((value) => !value);
                     }}
-                    style={{ width: 36, height: 36, alignItems: "center", justifyContent: "center" }}
+                    style={{ width: 38, height: 46, alignItems: "center", justifyContent: "center" }}
                   >
                     <Ionicons name="attach" size={22} color={palette.crimson} />
                   </Pressable>
@@ -3556,11 +3677,12 @@ export function ChatScreen({
                         setShowAttachments(false);
                         void sendCameraPhoto();
                       }}
-                      style={{ width: 36, height: 36, alignItems: "center", justifyContent: "center" }}
+                      style={{ width: 38, height: 46, alignItems: "center", justifyContent: "center" }}
                     >
                       <Ionicons name="camera-outline" size={22} color={palette.crimson} />
                     </Pressable>
                   )}
+                  </View>
                 </View>
 
                 <Pressable
@@ -3570,9 +3692,9 @@ export function ChatScreen({
                   }
                   onPress={sendOrRecord}
                   style={{
-                    width: 44,
-                    height: 44,
-                    borderRadius: 22,
+                    width: 48,
+                    height: 48,
+                    borderRadius: 24,
                     // The chat theme's colour, like your own bubbles.
                     backgroundColor: activeTheme.accent,
                     alignItems: "center",
@@ -3581,13 +3703,24 @@ export function ChatScreen({
                 >
                   <Ionicons
                     name={text.trim() ? "send" : "mic"}
-                    size={20}
+                    size={22}
                     color="#FFFFFF"
+                    // The paper plane looks centred a little to the right.
+                    style={text.trim() ? { marginLeft: 3 } : null}
                   />
                 </Pressable>
               </View>
             )}
-            
+            {/* Under the message box, where the keyboard was, like WhatsApp. */}
+            {showEmoji && !recordingUiActive && (
+              <EmojiMediaPanel
+                bottomInset={insets.bottom}
+                keyboardOpen={keyboardInset > 0}
+                onEmoji={insertEmojiAtCursor}
+                onGif={sendGif}
+                onSticker={sendEmojiSticker}
+              />
+            )}
           </KeyboardAvoidingView>
           {/* No bottom tab bar inside an open chat — matches WhatsApp, where
               being in a conversation replaces the app's main navigation with
@@ -3611,7 +3744,7 @@ export function ChatScreen({
               )
             }
             onReply={() => {
-              if (selectedMessage) setReplyTarget(selectedMessage);
+              if (selectedMessage) startReply(selectedMessage);
               setSelectedMessageId(null);
             }}
             onEdit={() => {
@@ -3640,71 +3773,39 @@ export function ChatScreen({
           />
           {!!quickReactFor &&
             (() => {
-              const barWidth = 312;
-              const barHeight = 56;
-              const left = Math.min(
-                Math.max(quickReactFor.pageX - barWidth / 2, 12),
-                chatWidth - barWidth - 12,
-              );
-              const top = Math.min(
-                Math.max(quickReactFor.pageY - barHeight - 24, 60),
-                chatHeight - barHeight - 100,
+              const inset = Platform.OS === "ios" ? Keyboard.metrics()?.height ?? 0 : keyboardInset;
+              const width = Math.min(chatWidth, isDesktopChat ? APP_MAX_WIDTH : Platform.OS === "web" ? 820 : chatWidth);
+              const position = reactionPosition(
+                quickReactFor.pageX - (chatWidth - width) / 2,
+                quickReactFor.pageY,
+                width,
+                chatHeight - Math.max(inset, insets.bottom),
+                insets.top,
               );
               const activeReaction = quickReactFor.message.reactions?.me;
               return (
-                <Modal
-                  visible
-                  transparent
-                  animationType="fade"
-                  onRequestClose={closeQuickReact}
-                >
+                <View style={quickReactLayer} pointerEvents="box-none">
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel="Close quick reactions"
-                    style={chatStyles.floatReactBackdrop}
+                    style={StyleSheet.absoluteFill}
                     onPress={closeQuickReact}
                   />
                   {renderSelectionBar()}
-                  <View
-                    style={[
-                      chatStyles.floatReactBar,
-                      { left, top, width: barWidth },
-                    ]}
-                  >
-                    {["❤️", "😂", "😮", "😢", "🙏", "👍"].map((item) => (
-                      <Pressable
-                        key={item}
-                        accessibilityRole="button"
-                        accessibilityLabel={`React ${item}`}
-                        accessibilityState={{
-                          selected: activeReaction === item,
-                        }}
-                        onPress={() => {
-                          void reactToMessage(quickReactFor.message.id, item);
-                          setQuickReactFor(null);
-                        }}
-                        style={[
-                          chatStyles.floatReactButton,
-                          activeReaction === item &&
-                            chatStyles.floatReactButtonOn,
-                        ]}
-                      >
-                        <Text style={chatStyles.floatReactEmoji}>{item}</Text>
-                      </Pressable>
-                    ))}
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel="More message actions"
-                      onPress={() => {
-                        setEmojiPickerOpen(true);
-                        setQuickReactFor(null);
-                      }}
-                      style={chatStyles.floatReactMoreButton}
-                    >
-                      <Ionicons name="add" size={20} color="#B0245F" />
-                    </Pressable>
-                  </View>
-                </Modal>
+                  <QuickReactionBar
+                    key={quickReactFor.message.id}
+                    position={position}
+                    active={activeReaction}
+                    onReact={(emoji) => {
+                      void reactToMessage(quickReactFor.message.id, emoji);
+                      setQuickReactFor(null);
+                    }}
+                    onMore={() => {
+                      setEmojiPickerOpen(true);
+                      setQuickReactFor(null);
+                    }}
+                  />
+                </View>
               );
             })()}
           {deleteMenuOpen && !!selectedMessage && (
@@ -3786,16 +3887,6 @@ export function ChatScreen({
               </View>
             </Modal>
           )}
-          <EditMessageSheet
-            message={editTarget}
-            onClose={() => setEditTarget(null)}
-            onSave={async (textValue) => {
-              if (!editTarget) return false;
-              const saved = await onEdit(editTarget.id, textValue);
-              if (saved) setEditTarget(null);
-              return saved;
-            }}
-          />
           <ForwardSelectorSheet
             visible={forwardMessages.length > 0}
             messages={forwardMessages}
@@ -3992,12 +4083,134 @@ export function ChatScreen({
             }}
           />
         </SafeAreaView>
+        {editTarget && (
+          <EditMessageSheet
+            key={editTarget.id}
+            message={editTarget}
+            keyboardInset={keyboardInset}
+            onClose={() => setEditTarget(null)}
+            onSave={textValue => onEdit(editTarget.id, textValue)}
+          />
+        )}
       </AppCanvas>
     </ChatRuntimeContext.Provider>
   );
 }
 
-function MessageReceipt({ status }: { status: ChatMessage["status"] }) {
+const NO_REPLIES: ChatMessage[] = [];
+
+type RowActions = {
+  laidOut: (id: string, y: number) => void;
+  openHome: () => void;
+  jumpTo: (id: string) => void;
+  gameReply: (message: ChatMessage, answer: string) => void;
+  openGame: (id: string) => void;
+  date: (message: ChatMessage, action: DateAction) => void;
+  vote: (message: ChatMessage, choice: number) => void;
+  openLudo: (id: string) => void;
+  tap: (message: ChatMessage) => void;
+  reply: (message: ChatMessage) => void;
+  edit: (message: ChatMessage) => void;
+  openMedia: (message: ChatMessage) => void;
+  unsent: (message: ChatMessage) => void;
+  hold: (message: ChatMessage, event: GestureResponderEvent) => void;
+};
+
+/** One message in the list. Drawn again only when something about that message changes. */
+const MessageRow = React.memo(function MessageRow({
+  message,
+  actions,
+  status,
+  quoteAuthor,
+  gameReplies,
+  picked,
+  selected,
+  highlighted,
+  canSwipeEdit,
+  canPlay,
+  canOpenLudo,
+  accent,
+  partnerName,
+  conversationId,
+  accessToken,
+}: {
+  message: ChatMessage;
+  /** Always the same object; read when something is pressed. */
+  actions: React.RefObject<RowActions>;
+  status: ChatMessage["status"];
+  quoteAuthor?: string;
+  gameReplies: ChatMessage[];
+  picked: boolean;
+  selected: boolean;
+  highlighted: boolean;
+  canSwipeEdit: boolean;
+  canPlay: boolean;
+  canOpenLudo: boolean;
+  accent?: string;
+  partnerName: string;
+  conversationId: string;
+  accessToken?: string;
+  /** Changes once a minute for a message that shows a running time. */
+  minute: number;
+}) {
+  // Nothing to reply to, react to or edit until the server has it.
+  const unsent = !!message.sendState || !!message.uploading;
+  return (
+    <View
+      onLayout={(event) => actions.current.laidOut(message.id, event.nativeEvent.layout.y)}
+      style={[
+        chatStyles.messageGroup,
+        picked && selectBar.selectedRow,
+        (highlighted || selected) && chatStyles.messageGroupSelected,
+      ]}
+    >
+      <ChatBubble
+        message={message}
+        conversationId={conversationId}
+        partnerName={partnerName}
+        quoteAuthor={quoteAuthor}
+        onOpenHome={() => actions.current.openHome()}
+        status={status}
+        accent={accent}
+        reaction={
+          // Both, when the two reacted differently.
+          [...new Set([message.reactions?.partner, message.reactions?.me])]
+            .filter(Boolean)
+            .join(" ") || undefined
+        }
+        starred={message.starredByMe}
+        pinned={!!message.pinnedAt}
+        selected={selected}
+        gameReplies={gameReplies}
+        onReplyJump={(id) => actions.current.jumpTo(id)}
+        onGameReply={(answer) => actions.current.gameReply(message, answer)}
+        onOpenLiveGame={canPlay ? (id) => actions.current.openGame(id) : undefined}
+        onDateAction={accessToken ? (action) => actions.current.date(message, action) : undefined}
+        onPollVote={accessToken ? (choice) => actions.current.vote(message, choice) : undefined}
+        accessToken={accessToken}
+        onOpenLudo={canOpenLudo ? (id) => actions.current.openLudo(id) : undefined}
+        onPress={() =>
+          message.sendState ? actions.current.unsent(message) : actions.current.tap(message)
+        }
+        onSwipeReply={unsent ? undefined : () => actions.current.reply(message)}
+        onSwipeEdit={
+          canSwipeEdit && !unsent && message.mine !== false && message.type === "text" &&
+          !message.text?.startsWith("🎮") && !message.text?.startsWith("✨STICKER|") &&
+          !message.deletedForEveryone
+            ? () => actions.current.edit(message)
+            : undefined
+        }
+        onOpenMedia={(opened) => actions.current.openMedia(opened)}
+        onQuickReact={(event) => {
+          if (message.sendState) actions.current.unsent(message);
+          else if (!message.uploading) actions.current.hold(message, event);
+        }}
+      />
+    </View>
+  );
+});
+
+function MessageReceipt({ status }: { status: ReceiptState }) {
   return (
     <View accessibilityLabel={receiptLabel(status)} style={chatStyles.receipt}>
       <Ionicons
@@ -4035,6 +4248,7 @@ function ChatBubble({
   conversationId,
   onOpenLudo,
   partnerName,
+  quoteAuthor,
   onOpenHome,
 }: {
   accessToken?: string;
@@ -4042,6 +4256,8 @@ function ChatBubble({
   onOpenLudo?: (gameId: string) => void;
   /** The person in this chat, for a story they mentioned you in (or you in theirs). */
   partnerName?: string;
+  /** Who wrote the message this one replies to ("You" or their name), when it is loaded. */
+  quoteAuthor?: string;
   /** Goes to Home, where the story editor opens for "Add to your story". */
   onOpenHome?: () => void;
   message: ChatMessage;
@@ -4103,6 +4319,9 @@ function ChatBubble({
   const SWIPE_ACTION_THRESHOLD = 56;
   const SWIPE_ACTION_MAX = 84;
   const canSwipeEdit = mine && !!onSwipeEdit;
+  // The responder survives re-renders. After an edit it must act on the newest text.
+  const swipeActions = useRef({ onSwipeReply, onSwipeEdit });
+  swipeActions.current = { onSwipeReply, onSwipeEdit };
   const swipeX = useRef(new Animated.Value(0)).current;
   const resetSwipe = () =>
     Animated.spring(swipeX, {
@@ -4119,14 +4338,13 @@ function ChatBubble({
       onPanResponderMove: (_, gesture) => {
         let clamped = gesture.dx;
         if (clamped > 0) clamped = Math.min(SWIPE_ACTION_MAX, clamped);
-        else if (canSwipeEdit) clamped = Math.max(-SWIPE_ACTION_MAX, clamped);
+        else if (swipeActions.current.onSwipeEdit) clamped = Math.max(-SWIPE_ACTION_MAX, clamped);
         else clamped = 0;
         swipeX.setValue(clamped);
       },
       onPanResponderRelease: (_, gesture) => {
-        if (gesture.dx > SWIPE_ACTION_THRESHOLD) onSwipeReply?.();
-        else if (canSwipeEdit && gesture.dx < -SWIPE_ACTION_THRESHOLD)
-          onSwipeEdit?.();
+        if (gesture.dx > SWIPE_ACTION_THRESHOLD) swipeActions.current.onSwipeReply?.();
+        else if (gesture.dx < -SWIPE_ACTION_THRESHOLD) swipeActions.current.onSwipeEdit?.();
         resetSwipe();
       },
       onPanResponderTerminate: resetSwipe,
@@ -4185,6 +4403,10 @@ function ChatBubble({
           borderColor: palette.rule,
           borderBottomLeftRadius: 4,
         },
+    // Room for the reaction hanging under the bubble.
+    !!reaction && { marginBottom: 22 },
+    // The time sits close to the bubble's bottom edge.
+    message.type === "text" && !gamePayload && { paddingBottom: 5 },
     !!gamePayload && chatStyles.gameMessageBubble,
     !!gamePayload && !mine && chatStyles.gameMessageBubbleTheirs,
     message.type === "sticker" && chatStyles.stickerBubble,
@@ -4313,7 +4535,7 @@ function ChatBubble({
           ]}
           pointerEvents="none"
         >
-          <Ionicons name="create-outline" size={16} color={colors.muted} />
+          <Ionicons name="pencil-outline" size={16} color={colors.muted} />
         </Animated.View>
       )}
       <Animated.View
@@ -4322,7 +4544,7 @@ function ChatBubble({
       >
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`Message: ${messageSummaryForAccessibility(message)}. ${mine ? status : "Received"}.`}
+          accessibilityLabel={`Message: ${messageSummaryForAccessibility(message)}. ${mine ? (message.sendState ? receiptLabel(message.sendState) : status) : "Received"}.`}
           accessibilityHint={
             message.type === "document"
               ? isVideoDocument
@@ -4330,10 +4552,12 @@ function ChatBubble({
                 : "Open shared file"
               : gamePayload
                 ? "Answer inside this game card"
-                : "Open message actions"
+                : "Long press for message actions"
           }
           onPress={
-            message.type === "document"
+            message.sendState
+              ? onPress
+              : message.type === "document"
               ? openDocument
               : gamePayload
                 ? undefined
@@ -4398,31 +4622,27 @@ function ChatBubble({
                   : chatStyles.quotedReplyTheirs,
               ]}
             >
-              <View style={chatStyles.quotedReplyAccent} />
-              <View style={{ flex: 1 }}>
+              <View style={[chatStyles.quotedReplyAccent, mine && chatStyles.quotedReplyAccentMine]} />
+              {!!quoteAuthor && (
                 <Text
+                  numberOfLines={1}
                   style={[
                     chatStyles.quotedReplyLabel,
                     mine && chatStyles.quotedReplyLabelMine,
                   ]}
                 >
-                  Reply · tap to view
+                  {quoteAuthor}
                 </Text>
-                <Text
-                  numberOfLines={2}
-                  style={[
-                    chatStyles.quotedReplyText,
-                    mine && chatStyles.quotedReplyTextMine,
-                  ]}
-                >
-                  {quotedReply.quote}
-                </Text>
-              </View>
-              <Ionicons
-                name="arrow-up"
-                size={13}
-                color={mine ? "#CE7486" : "#B0245F"}
-              />
+              )}
+              <Text
+                numberOfLines={3}
+                style={[
+                  chatStyles.quotedReplyText,
+                  mine && chatStyles.quotedReplyTextMine,
+                ]}
+              >
+                {quotedReply.quote}
+              </Text>
             </Pressable>
           )}
           {!!message.storyReply && <StoryReplyLabel mine={mine} reaction={!!message.storyReply.reaction} plain={isJustEmoji} />}
@@ -4431,6 +4651,7 @@ function ChatBubble({
             <Text
               style={[
                 styles.bubbleText,
+                { fontFamily: "Mukta_500Medium", fontSize: 17, lineHeight: 24 },
                 mine ? { color: colors.textInverse } : { color: colors.text },
                 // A message that is only emoji shows large, like WhatsApp.
                 isJustEmoji && {
@@ -4712,16 +4933,16 @@ function ChatBubble({
               <Text
                 style={[
                   chatStyles.editedLabel,
-                  mine && chatStyles.editedLabelMine,
+                  mine && !emojiOnly && !isJustEmoji && chatStyles.editedLabelMine,
                 ]}
               >
-                edited
+                Edited
               </Text>
             )}
             {pinned && <Ionicons name="pin" size={10} color={colors.gold} />}
             {starred && <Ionicons name="star" size={10} color={colors.gold} />}
             <Text
-              style={[styles.time, { fontSize: 11 },
+              style={[styles.time, { fontFamily: "Mukta_500Medium", fontSize: 12.5, marginTop: 0, alignSelf: "center" },
                 {
                   // A big emoji or a festival card has no bubble behind it,
                   // so its time is grey, not white.
@@ -4732,23 +4953,16 @@ function ChatBubble({
                 },
               ]}
             >
-              {new Date(message.createdAt).toLocaleTimeString(undefined, {
-                hour: "numeric",
-                minute: "2-digit",
-              })}
+              {message.sendState === "failed"
+                ? "Not sent. Tap to retry"
+                : new Date(message.createdAt).toLocaleTimeString(undefined, {
+                    hour: "numeric",
+                    minute: "2-digit",
+                  })}
             </Text>
-            {mine && <MessageReceipt status={status} />}
+            {mine && <MessageReceipt status={message.sendState ?? status} />}
           </View>
-          {!!reaction && (
-            <View
-              style={[
-                chatStyles.reactionPill,
-                mine && chatStyles.reactionPillMine,
-              ]}
-            >
-              <Text style={chatStyles.reactionText}>{reaction}</Text>
-            </View>
-          )}
+          <ReactionPill emoji={reaction} mine={mine} />
         </Pressable>
       </Animated.View>
     </View>
@@ -5379,7 +5593,7 @@ function MediaCaptionPreview({
               onPress={onCancel}
               style={chatStyles.mediaPreviewClose}
             >
-              <Ionicons name="close" size={20} color="#FFFFFF" />
+              <Ionicons name="close" size={20} color="#14102E" />
             </Pressable>
           </View>
           <View style={chatStyles.mediaPreviewBody}>
@@ -5404,7 +5618,7 @@ function MediaCaptionPreview({
               </View>
             ) : (
               <View style={chatStyles.mediaPreviewVideoFrame}>
-                <Ionicons name="play-circle" size={54} color="#FFFFFF" />
+                <Ionicons name="play-circle" size={54} color="#14102E" />
                 <Text
                   numberOfLines={1}
                   style={[
@@ -5426,7 +5640,7 @@ function MediaCaptionPreview({
               value={caption}
               onChangeText={onChangeCaption}
               placeholder="Add a caption…"
-              placeholderTextColor="rgba(255,255,255,.5)"
+              placeholderTextColor={colors.muted}
               multiline
               editable={!sending}
               style={chatStyles.mediaPreviewInput}
@@ -6322,6 +6536,7 @@ function ChatOptionsSheet({
   onToggleScreenshots: () => void;
   onClearChat: () => void;
 }) {
+  const sheetLift = useSheetLift();
   // Which row is open inline: the timer choices, or the background choices.
   const [openRow, setOpenRow] = useState<"retention" | "background" | null>(null);
   const RETENTION_CHOICES: { value: CoupleChatSettings["retentionMode"]; label: string; body: string }[] = [
@@ -6378,7 +6593,7 @@ function ChatOptionsSheet({
       onRequestClose={onClose}
     >
       <Pressable style={chatStyles.modalBackdrop} onPress={onClose} />
-      <SafeAreaView edges={["bottom"]} style={optionsUi.sheet}>
+      <SafeAreaView edges={["bottom"]} style={[optionsUi.sheet, sheetLift]}>
         <View style={optionsUi.handle} />
         <LinearGradient
           colors={["#B0245F", "#B0245F"]}
@@ -6662,6 +6877,7 @@ export function RoseComposer({
   /** Opens Premium, where Super Like packs are sold. */
   onBuySuperLikes?: () => void;
 }) {
+  const sheetLift = useSheetLift();
   const [note, setNote] = useState("A Golden Spark for something real ✨");
   useEffect(() => {
     if (visible) setNote("A Golden Spark for something real ✨");
@@ -6683,7 +6899,7 @@ export function RoseComposer({
       onRequestClose={onClose}
     >
       <Pressable style={chatStyles.modalBackdrop} onPress={onClose} />
-      <SafeAreaView style={chatStyles.sheet}>
+      <SafeAreaView style={[chatStyles.sheet, sheetLift]}>
         <SheetHeader
           title="Send a Golden Spark"
           subtitle={
@@ -7306,6 +7522,7 @@ function GifPicker({
   onSelect: (uri: string) => void;
   onSticker: (sticker: CustomChatSticker) => void;
 }) {
+  const sheetLift = useSheetLift();
   const gifSearchConfigured = useChatRuntime().gifSearch.configured;
   const [query, setQuery] = useState("");
   const [catalogOffset, setCatalogOffset] = useState(0);
@@ -7414,7 +7631,7 @@ function GifPicker({
       onRequestClose={onClose}
     >
       <Pressable style={chatStyles.modalBackdrop} onPress={onClose} />
-      <SafeAreaView style={[chatStyles.sheet, { maxHeight: "92%" }]}>
+      <SafeAreaView style={[chatStyles.sheet, { maxHeight: "92%" }, sheetLift]}>
         <SheetHeader
           title="Choose a GIF"
           subtitle="Search, recent reactions and favourites cached on this device"
@@ -7601,10 +7818,16 @@ const panelFix = StyleSheet.create({
 });
 
 function EmojiMediaPanel({
+  bottomInset,
+  keyboardOpen,
   onEmoji,
   onGif,
   onSticker,
 }: {
+  /** The phone's bottom bar, which the panel runs under. */
+  bottomInset: number;
+  /** The keyboard is up for the search box, so there is less room. */
+  keyboardOpen: boolean;
   onEmoji: (emoji: string) => void;
   onGif: (uri: string) => void;
   onSticker: (sticker: CustomChatSticker) => void;
@@ -7613,9 +7836,9 @@ function EmojiMediaPanel({
   const { height: windowHeight } = useWindowDimensions();
   // Fit short windows (laptops) instead of squashing the grid, and size the
   // emoji cells from the real panel width so rows are evenly filled.
-  const panelHeight = Math.round(
-    Math.min(370, Math.max(290, windowHeight * 0.48)),
-  );
+  const panelHeight = keyboardOpen
+    ? 230 + bottomInset
+    : Math.round(Math.min(340, Math.max(290, windowHeight * 0.42))) + bottomInset;
   const [gridWidth, setGridWidth] = useState(0);
   const emojiColumns = gridWidth ? Math.max(7, Math.floor(gridWidth / 46)) : 8;
   const emojiCell = gridWidth ? gridWidth / emojiColumns : 44;
@@ -7664,6 +7887,8 @@ function EmojiMediaPanel({
   );
   const provider = useGifProviderSearch(query, mode === "gif");
   const visibleGifs = provider.items.slice(0, gifLimit);
+  // No live results (service down, or not set up): the app's own cards are shown, and named as such.
+  const liveGifs = gifSearchConfigured && visibleGifs.length > 0;
   const catalogMatches = searchChatGifCatalog(query);
   const catalogPageSize = 24;
   const catalogPage = catalogMatches.slice(
@@ -7687,11 +7912,7 @@ function EmojiMediaPanel({
         chatStyles.emojiMediaPanel,
         {
           height: panelHeight,
-          borderTopWidth: 1,
-          borderTopColor: "#DBDEE1",
-          backgroundColor: "#FFFFFF",
-          borderTopLeftRadius: 16,
-          borderTopRightRadius: 16,
+          paddingBottom: bottomInset,
         },
       ]}
     >
@@ -7740,8 +7961,8 @@ function EmojiMediaPanel({
             >
               <Ionicons
                 name={item.icon as keyof typeof Ionicons.glyphMap}
-                size={17}
-                color={category === item.id ? "#B0245F" : "#7B1C44"}
+                size={22}
+                color={category === item.id ? "#B0245F" : "#5B5478"}
               />
             </Pressable>
           ))}
@@ -7772,8 +7993,8 @@ function EmojiMediaPanel({
             <View style={chatStyles.emojiSectionHeader}>
               <Text style={chatStyles.emojiSectionTitle}>
                 {normalized
-                  ? "SEARCH RESULTS"
-                  : activeCategory.label.toUpperCase()}
+                  ? "Search results"
+                  : activeCategory.label}
               </Text>
               <Text style={chatStyles.emojiSectionCount}>
                 {visibleEmoji.length}
@@ -7792,7 +8013,7 @@ function EmojiMediaPanel({
                   justifyContent: "center",
                 }}
               >
-                <Text style={{ fontSize: 27 }}>{emoji}</Text>
+                <Text style={{ fontSize: 29 }}>{emoji}</Text>
               </Pressable>
             ))}
             {!visibleEmoji.length && (
@@ -7806,16 +8027,12 @@ function EmojiMediaPanel({
           <>
             <View style={chatStyles.emojiSectionHeader}>
               <Text style={chatStyles.emojiSectionTitle}>
-                {gifSearchConfigured
-                  ? `${normalized ? "SEARCH RESULTS" : "TRENDING GIFS"} · POWERED BY GIPHY`
-                  : normalized
-                    ? "SEARCH RESULTS"
-                    : "1,000 DAILY-USE GIFS"}
+                {normalized ? "Search results" : liveGifs ? "Trending GIFs" : "GIFs"}
               </Text>
               <Text style={chatStyles.emojiSectionCount}>
                 {provider.loading
                   ? "…"
-                  : gifSearchConfigured
+                  : liveGifs
                     ? provider.totalCount.toLocaleString()
                     : catalogMatches.length.toLocaleString()}
               </Text>
@@ -7826,7 +8043,7 @@ function EmojiMediaPanel({
                 error={provider.error}
               />
             )}
-            {gifSearchConfigured && visibleGifs.length > 0
+            {liveGifs
               ? visibleGifs.map((gif) => (
                   <GifResultTile
                     compact
@@ -7845,7 +8062,7 @@ function EmojiMediaPanel({
                     onSelect={onGif}
                   />
                 ))}
-            {!gifSearchConfigured && (
+            {!liveGifs && !provider.loading && (
               <CatalogGifPager
                 compact
                 offset={catalogOffset}
@@ -7854,7 +8071,7 @@ function EmojiMediaPanel({
                 onChange={setCatalogOffset}
               />
             )}
-            {provider.nextOffset !== null && (
+            {liveGifs && provider.nextOffset !== null && (
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Load more GIF results"
@@ -7867,15 +8084,7 @@ function EmojiMediaPanel({
                 </Text>
               </Pressable>
             )}
-            {!provider.loading &&
-              gifSearchConfigured &&
-              !visibleGifs.length && (
-                <Text style={chatStyles.emojiEmpty}>
-                  No GIF found. Try good morning, hug, kiss, love, funny or
-                  sorry.
-                </Text>
-              )}
-            {!gifSearchConfigured && !catalogPage.length && (
+            {!liveGifs && !provider.loading && !catalogPage.length && (
               <Text style={chatStyles.emojiEmpty}>
                 No GIF found. Try laugh, hug, love, chai or good morning.
               </Text>
@@ -7886,7 +8095,7 @@ function EmojiMediaPanel({
           <>
             <View style={chatStyles.emojiSectionHeader}>
               <Text style={chatStyles.emojiSectionTitle}>
-                MILAAN STICKER PACK
+                Stickers
               </Text>
               <Text style={chatStyles.emojiSectionCount}>
                 {visibleStickers.length}
@@ -7962,8 +8171,8 @@ function EmojiMediaPanel({
           >
             <Ionicons
               name={item.icon}
-              size={16}
-              color={mode === item.id ? "#FFFFFF" : "#771B41"}
+              size={20}
+              color={mode === item.id ? "#B0245F" : "#5B5478"}
             />
             <Text
               style={[
@@ -8042,12 +8251,14 @@ function MessageActionSheet({
     },
     ...(message?.mine !== false &&
     message?.type === "text" &&
-    !message?.text?.startsWith("🎮")
+    !message.text?.startsWith("🎮") &&
+    !message.text?.startsWith("✨STICKER|") &&
+    !message.deletedForEveryone
       ? [
           {
             label: "Edit",
             body: "Update this message with an edited label",
-            icon: "create-outline" as const,
+            icon: "pencil-outline" as const,
             onPress: onEdit,
           },
         ]
@@ -8271,88 +8482,40 @@ function MessageActionSheet({
 
 function EditMessageSheet({
   message,
+  keyboardInset,
   onClose,
   onSave,
 }: {
-  message: ChatMessage | null;
+  message: ChatMessage;
+  keyboardInset: number;
   onClose: () => void;
   onSave: (text: string) => Promise<boolean>;
 }) {
-  const [value, setValue] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
-  useEffect(() => {
-    if (message) {
-      setValue(parseQuotedReply(message.text)?.body ?? message.text ?? "");
-      setError("");
-    }
-  }, [message?.id]);
-  const save = async () => {
-    const clean = value.trim();
-    if (!clean) {
-      setError("Message cannot be empty.");
-      return;
-    }
-    setSaving(true);
-    try {
-      if (!(await onSave(clean)))
-        setError("The edit could not be saved. Try again.");
-    } finally {
-      setSaving(false);
-    }
-  };
+  // Use the chat window so moving focus from the draft to the editor keeps the IME open.
+  // The parent already knows the inset if the keyboard was visible before this mount.
+  const sheetLift = useSheetLift();
+  const insets = useSafeAreaInsets();
+  const top = Math.max(24, insets.top);
+  const bottom = Platform.OS === "ios" ? Keyboard.metrics()?.height ?? 0 : keyboardInset;
+  const bounds = { top, bottom };
   return (
-    <Modal
-      visible={!!message}
-      transparent
-      animationType="slide"
-      onRequestClose={onClose}
-    >
-      <Pressable style={chatStyles.modalBackdrop} onPress={onClose} />
-      <SafeAreaView style={chatStyles.sheet}>
-        <SheetHeader
-          title="Edit message"
-          subtitle="Edited messages are clearly labelled for both people"
-          onClose={onClose}
-        />
-        <View style={chatStyles.editMessageCard}>
-          <TextInput
-            accessibilityLabel="Edit message text"
-            autoFocus
-            multiline
-            value={value}
-            onChangeText={setValue}
-            maxLength={2000}
-            placeholder="Update your message"
-            placeholderTextColor="#922351"
-            style={chatStyles.editMessageInput}
-          />
-          <Text style={chatStyles.editMessageCount}>{value.length}/2,000</Text>
-        </View>
-        {!!error && (
-          <Text accessibilityRole="alert" style={chatStyles.editMessageError}>
-            {error}
-          </Text>
-        )}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Save edited message"
-          disabled={saving || !value.trim()}
-          onPress={() => void save()}
-          style={[
-            chatStyles.primarySheetButton,
-            (saving || !value.trim()) && { opacity: 0.45 },
-          ]}
-        >
-          <Ionicons name="checkmark-circle" size={18} color="#FFFFFF" />
-          <Text style={chatStyles.primarySheetButtonText}>
-            {saving ? "Saving…" : "Save changes"}
-          </Text>
-        </Pressable>
+    <View style={editOverlay.mask} accessibilityViewIsModal>
+      <View style={{ height: top + 66, backgroundColor: "#17252C" }} />
+      <SafeAreaView edges={["bottom"]} style={[editOverlay.panel, bounds, sheetLift]}>
+        <MessageEditor message={message} onClose={onClose} onSave={onSave} />
       </SafeAreaView>
-    </Modal>
+    </View>
   );
 }
+
+const editOverlay = StyleSheet.create({
+  mask: {
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 70,
+    backgroundColor: "rgba(10, 18, 22, 0.82)",
+  },
+  panel: { position: "absolute", left: 0, right: 0 },
+});
 
 /** A person found by search, in the shape a forward needs: their id is the chat's id. */
 function personAsMatch(user: SocialUser): Match {
@@ -8393,6 +8556,7 @@ function ForwardSelectorSheet({
   onClose: () => void;
   onForward: (target: Match) => Promise<void>;
 }) {
+  const sheetLift = useSheetLift();
   const [query, setQuery] = useState("");
   const [sendingId, setSendingId] = useState("");
   // The chats the member already has: only real conversations, never sample profiles.
@@ -8478,7 +8642,7 @@ function ForwardSelectorSheet({
       onRequestClose={onClose}
     >
       <Pressable style={chatStyles.modalBackdrop} onPress={onClose} />
-      <SafeAreaView style={[chatStyles.sheet, { maxHeight: "88%" }]}>
+      <SafeAreaView style={[chatStyles.sheet, { maxHeight: "88%" }, sheetLift]}>
         <SheetHeader
           title="Forward messages"
           subtitle={`${messages.length} ${messages.length === 1 ? "message" : "messages"} · choose a chat or a person`}
@@ -8633,6 +8797,7 @@ function GameSheet({
   accessToken?: string;
   myId?: string;
 }) {
+  const sheetLift = useSheetLift();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [promptIndex, setPromptIndex] = useState(0);
   const [customOpen, setCustomOpen] = useState(false);
@@ -8668,7 +8833,7 @@ function GameSheet({
       onRequestClose={onClose}
     >
       <Pressable style={chatStyles.modalBackdrop} onPress={onClose} />
-      <SafeAreaView style={[chatStyles.sheet, gameStyles.sheet]}>
+      <SafeAreaView style={[chatStyles.sheet, gameStyles.sheet, sheetLift]}>
         <SheetHeader
           title={selected?.title ?? "Couple games"}
           subtitle={
@@ -8915,6 +9080,7 @@ function CoupleSettingsSheet({
   onChange: (settings: CoupleChatSettings) => void;
   onClose: () => void;
 }) {
+  const sheetLift = useSheetLift();
   const [nickname, setNickname] = useState(settings.nickname);
   const [status, setStatus] = useState("");
   useEffect(() => {
@@ -9055,7 +9221,7 @@ function CoupleSettingsSheet({
       onRequestClose={onClose}
     >
       <Pressable style={chatStyles.modalBackdrop} onPress={onClose} />
-      <SafeAreaView style={[chatStyles.sheet, { maxHeight: "92%" }]}>
+      <SafeAreaView style={[chatStyles.sheet, { maxHeight: "92%" }, sheetLift]}>
         <SheetHeader
           title="Chat settings"
           subtitle="Inbox, notifications, appearance and privacy"
@@ -10047,7 +10213,9 @@ const snapLive = StyleSheet.create({
   },
 });
 
-/** The top bar that appears when a message is selected: back, count, and its actions. */
+// Keep reactions over the message list and composer without a second window.
+const quickReactLayer = { ...StyleSheet.absoluteFillObject, zIndex: 60, elevation: 60 };
+
 const selectBar = StyleSheet.create({
   bar: {
     position: "absolute",
@@ -10058,7 +10226,8 @@ const selectBar = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     paddingHorizontal: 6,
-    paddingBottom: 8,
+    paddingTop: 11,
+    paddingBottom: 11,
     backgroundColor: "#FFFFFF",
     borderBottomWidth: 1,
     borderBottomColor: "#E4E7EB",
@@ -10068,7 +10237,8 @@ const selectBar = StyleSheet.create({
     shadowOffset: { width: 0, height: 2 },
     elevation: 4,
   },
-  button: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
+  selectedRow: { backgroundColor: "rgba(27, 153, 211, 0.18)", borderRadius: 8 },
+  button: { width: 44, flexShrink: 1, height: 44, alignItems: "center", justifyContent: "center" },
   count: { fontFamily: "Mukta_700Bold", fontSize: 18, color: "#1F2A36", marginLeft: 4 },
   spacer: { flex: 1 },
   deleteMenu: {

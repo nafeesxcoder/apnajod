@@ -75,8 +75,19 @@ describe("a call that is over does not come back when the app relaunches", () =>
     expect(push).toContain("void Linking.getInitialURL().then((url) => onCallUrl(url, true))");
   });
 
+  it("an app opened by a call keeps showing over the lock screen until that call has loaded and ended", () => {
+    const host = read("src/features/chat/IncomingCallHost.tsx");
+    expect(compact(host)).toContain(compact("if (!hadCallRef.current) return; hadCallRef.current = false; callRinger?.releaseLockScreen?.();"));
+  });
+
+  it("an old call's launch link, looked at again after a renewed sign-in, never takes down the call ringing now", () => {
+    expect(push).toContain("if (fromLaunch && url === launchLinkDone) return;");
+    const host = compact(read("src/features/chat/IncomingCallHost.tsx"));
+    expect(host).toContain(compact("onIncomingCallOver(() => { if (!hadCallRef.current) callRinger?.releaseLockScreen?.(); })"));
+  });
+
   it("a live tap on the notification is checked against the server too, before the call is shown", () => {
-    expect(compact(push)).toContain(compact("void stillRinging(call.callId, fromLaunch).then((ringing) => { if (!ringing) return; showIncomingCall({"));
+    expect(compact(push)).toContain(compact("void stillRinging(call.callId, fromLaunch).then((ringing) => { if (fromLaunch && ringing !== null) launchLinkDone = url; if (ringing === false) incomingCallOver(); if (!ringing) return; showIncomingCall({"));
   });
 });
 
@@ -90,10 +101,17 @@ describe("the phone's own ringtone, the system default or the one chosen in its 
   });
 });
 
-describe("the once-a-day full-screen prompt", () => {
-  it("remembers the day it was asked, so it is asked once a day and not on every launch", () => {
-    const prompt = read("src/features/app/FullScreenCallPrompt.tsx");
-    expect(prompt).toContain("void AsyncStorage.setItem(ASKED_KEY, today())");
-    expect(prompt).toContain("if (!live || asked === today()) return;");
+describe("the lock screen permission prompt", () => {
+  const prompt = read("src/features/app/FullScreenCallPrompt.tsx");
+
+  it("never opens over a call or a locked phone, and is asked later instead", () => {
+    expect(prompt).toContain("if (!live || done || callIsOn()) return;");
+    expect(prompt).toContain("callRinger?.isDeviceLocked?.() === true || isIncomingCallShowing() || callSession.get().mode !== null");
+    expect(read("src/features/chat/IncomingCallHost.tsx")).toContain("setIncomingCallShowing(!!incomingId);");
+  });
+
+  it("is asked once ever: marked as asked the moment it shows, and never shown again after that", () => {
+    expect(prompt).toContain("if (asked || !first) {");
+    expect(prompt).toContain('void AsyncStorage.setItem(ASKED_KEY, "1").catch(() => undefined);');
   });
 });

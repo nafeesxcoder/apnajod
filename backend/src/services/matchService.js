@@ -325,6 +325,11 @@ async function getIncomingLikes(userId, limit = 100) {
   });
 }
 
+/** Written into the SQL: MySQL refuses a number bound to LIMIT. Always a whole number from 1 to 100. */
+function rowLimit(value) {
+  return Math.min(100, Math.max(1, Math.trunc(Number(value)) || 20));
+}
+
 async function searchProfiles(userId, filters = {}) {
   const {
     minAge = 21,
@@ -386,8 +391,8 @@ async function searchProfiles(userId, filters = {}) {
      ORDER BY
        p.verified DESC,
        p.updated_at DESC
-     LIMIT ?`,
-    [userId, minAge, maxAge, userId, userId, userId, ...(gender ? [gender] : []), ...(city ? [`%${city}%`] : []), limit]
+     LIMIT ${rowLimit(limit)}`,
+    [userId, minAge, maxAge, userId, userId, userId, ...(gender ? [gender] : []), ...(city ? [`%${city}%`] : [])]
   );
 
   if (!candidates.length) return [];
@@ -517,8 +522,8 @@ async function getRecommendations(userId, limit = 10) {
        has_intent DESC,
        p.verified DESC,
        p.updated_at DESC
-     LIMIT ?`,
-    [userId, minAge, maxAge, ...(wantGender ? [wantGender] : []), userId, userId, userId, limit]
+     LIMIT ${rowLimit(limit)}`,
+    [userId, minAge, maxAge, ...(wantGender ? [wantGender] : []), userId, userId, userId]
   );
 
   const kundliService = require("./kundliService");

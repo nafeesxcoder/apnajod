@@ -97,7 +97,7 @@ import {
   persistUnmatch as persistUnmatchPreview,
   subscribePersistedChatMessages as subscribePersistedChatMessagesPreview,
 } from "./adapters/previewPersistence";
-import { CHAT_PAGE_SIZE, chatApi } from "../api/chatApi";
+import { CHAT_PAGE_SIZE, chatApi, serverTimeAt, type PersistenceResult } from "../api/chatApi";
 import {
   connectChatSocket,
   disconnectChatSocket,
@@ -105,10 +105,19 @@ import {
   emitChatTyping,
   getChatSocket,
 } from "../api/chatSocket";
+import { APP_VERSION } from "./appVersion";
 import { minimizeActiveCallIfAny } from "../features/chat/activeCallBackGuard";
-import { forgetNativePush, startNativePush } from "./push/nativePush";
+import { clearChatNotifications, forgetNativePush, startNativePush } from "./push/nativePush";
 import { pushApi } from "../api/pushApi";
 import { safetyApi } from "../api/safetyApi";
+import {
+  addPendingMessage,
+  chatsToSave,
+  furthestStatus,
+  joinNewestPage,
+  mergeChatMessageList,
+  setSendState,
+} from "../domain/chatMessageList";
 import { conversationIdFor, profileIdFor } from "../domain/matchIdentity";
 import { buildProfileCompletion } from "../domain/profileCompletion";
 import { isDatePlanStatus } from "../domain/dateLifecycle";
@@ -207,6 +216,7 @@ import {
   AppNoticeSheet,
   type AppNotice,
 } from "../components/feedback/AppNoticeSheet";
+import { loadUnsent, saveUnsent, unsentOf, withUnsent } from "../features/chat/unsentStore";
 import { setPostTools, setProfileOpener, userIdFromToken } from "../features/posts/profileLink";
 import { loadChatsAndMatches } from "../features/social/chatTargets";
 import { isArchivedNow } from "../features/social/chatListOrder";
@@ -431,10 +441,22 @@ function getRoseAvailability(ledger: RoseLedger): RoseAvailability {
     paidCredits: ledger.paidCredits,
   };
 }
-function mergeChatMessageList(current: ChatMessage[], incoming: ChatMessage[]) {
-  const byId = new Map<string, ChatMessage>();
-  [...current, ...incoming].forEach((message) => byId.set(message.id, message));
-  return [...byId.values()].sort((a, b) => a.createdAt - b.createdAt);
+type ChatThreads = Record<string, ChatMessage[]>;
+/** Changes one chat's messages; when nothing changed, nothing is drawn again. */
+function changeThread(
+  threads: ChatThreads,
+  matchId: string,
+  change: (list: ChatMessage[]) => ChatMessage[],
+): ChatThreads {
+  const list = threads[matchId] ?? [];
+  const next = change(list);
+  return next === list ? threads : { ...threads, [matchId]: next };
+}
+/** The person is looking at the app, not only running it in the background. */
+function appVisible() {
+  return Platform.OS === "web"
+    ? typeof document === "undefined" || document.visibilityState !== "hidden"
+    : AppState.currentState !== "background";
 }
 function isChatMessage(value: unknown): value is ChatMessage {
   return (
@@ -548,6 +570,12 @@ function MilaanApp() {
   const messageStatusCacheRef = useRef<Record<string, ChatMessage["status"]>>(
     {},
   );
+  /** Writes what has changed to the phone, when something is waiting to be written. */
+  const pendingSaveRef = useRef<(() => void) | null>(null);
+  /** Fetches at once what the open chat may have missed. */
+  const chatCatchUpRef = useRef<() => void>(() => undefined);
+  /** The last send of each chat; the next one waits for it. */
+  const sendQueueRef = useRef<Record<string, Promise<unknown>>>({});
   const screenRef = useRef(screen);
   // Signed in and past onboarding: back must not land on the sign-in pages.
   const signedInRef = useRef(false);
@@ -1275,7 +1303,8 @@ function MilaanApp() {
   useEffect(() => {
     if (!hydrated || !memberDataRuntime.allowsLocalPersistence) return;
     if (showcasePreviewScreen) return;
-    const timer = setTimeout(() => {
+    const save = () => {
+      pendingSaveRef.current = null;
       const onboardingScreen = (
         onboardingResumeScreens.has(screen) ? screen : "welcome"
       ) as OnboardingResumeScreen;
@@ -1289,7 +1318,7 @@ function MilaanApp() {
         vibes: vibeList,
         intent,
         alignment,
-        chats: chatMessages,
+        chats: chatsToSave(chatMessages),
         coinBalance,
         photos: profilePhotos,
         selfieUri,
@@ -1310,7 +1339,11 @@ function MilaanApp() {
         relationshipReminders,
       });
       void coupleModeRepository.save(coupleMode);
-    }, 250);
+    };
+    // Writing everything takes a moment, so not after each message of a busy chat.
+    // Leaving the app saves at once (below).
+    pendingSaveRef.current = save;
+    const timer = setTimeout(save, 1000);
     return () => clearTimeout(timer);
   }, [
     hydrated,
@@ -1344,6 +1377,21 @@ function MilaanApp() {
     relationshipReminders,
     coupleMode,
   ]);
+  useEffect(() => {
+    const flush = () => pendingSaveRef.current?.();
+    if (Platform.OS !== "web") {
+      const appState = AppState.addEventListener("change", (state) => {
+        if (state !== "active") flush();
+      });
+      return () => appState.remove();
+    }
+    const onHide = () => {
+      if (!appVisible()) flush();
+    };
+    if (typeof document === "undefined") return;
+    document.addEventListener("visibilitychange", onHide);
+    return () => document.removeEventListener("visibilitychange", onHide);
+  }, []);
   useEffect(() => {
     // 🚨 DISABLED: Profile reminder popup band kar diya hai
     return;
@@ -1399,7 +1447,7 @@ function MilaanApp() {
         Platform.OS === "ios" || Platform.OS === "android"
           ? Platform.OS
           : "web",
-      appVersion: "1.0.0",
+      appVersion: APP_VERSION,
       buildVariant:
         appEnvironment === "production" ? "production" : "development",
     });
@@ -1628,10 +1676,13 @@ function MilaanApp() {
     const matchId = conversationPartner.id;
     const backendMatchId = conversationIdFor(conversationPartner);
     let active = true;
+    const newest: NewestPage = { state: "loading" };
     void Promise.all([
       fetchPersistedChatMessages(backendMatchId, { limit: CHAT_PAGE_SIZE }),
-      fetchPersistedRelationshipJourney(backendMatchId),
+      // The chat opens without it.
+      fetchPersistedRelationshipJourney(backendMatchId).catch(() => null),
     ]).then(([messages, journeyData]) => {
+      newest.state = "loaded";
       if (!active) return;
       setChatHasOlder((current) => ({
         ...current,
@@ -1706,14 +1757,20 @@ function MilaanApp() {
                 : message,
             )
           : merged;
-      if (hydratedMessages.length > 0)
-        setChatMessages((current) => ({
-          ...current,
-          [matchId]: mergeChatMessageList(
-            current[matchId] ?? [],
-            hydratedMessages,
+      // Only what came now, and the date card: the rest may have changed since this was asked.
+      const pageIds = new Set(messages.map((message) => message.id));
+      const page = hydratedMessages.filter((message) => pageIds.has(message.id));
+      const dateCard = hydratedMessages.filter(
+        (message) => proposalId && message.id === latestDate?.id,
+      );
+      setChatMessages((current) =>
+        changeThread(current, matchId, (list) =>
+          mergeChatMessageList(
+            joinNewestPage(list, page, CHAT_PAGE_SIZE),
+            dateCard.filter((card) => pageIds.has(card.id) || list.some((m) => m.id === card.id)),
           ),
-        }));
+        ),
+      );
       if (
         latestDate &&
         reflection &&
@@ -1758,16 +1815,23 @@ function MilaanApp() {
       setChatReady((current) => ({ ...current, [matchId]: true }));
     })
       .catch(() => {
-        // Offline or the request failed: show what the chat already has.
+        // Offline or the request failed: show what the chat already has, and ask again below.
+        newest.state = "failed";
         if (active) setChatReady((current) => ({ ...current, [matchId]: true }));
       });
     const unsubscribe = subscribePersistedChatMessages(
       backendMatchId,
-      (message) => {
-        setChatMessages((current) => ({
-          ...current,
-          [matchId]: mergeChatMessageList(current[matchId] ?? [], [message]),
-        }));
+      newest,
+      (messages, wholePage) => {
+        if (wholePage)
+          setChatHasOlder((current) => ({ ...current, [matchId]: messages.length >= CHAT_PAGE_SIZE }));
+        setChatMessages((current) =>
+          changeThread(current, matchId, (list) =>
+            wholePage
+              ? joinNewestPage(list, messages, CHAT_PAGE_SIZE)
+              : mergeChatMessageList(list, messages),
+          ),
+        );
       },
     );
     return () => {
@@ -1829,6 +1893,56 @@ function MilaanApp() {
       socket.off("connect_error", onDisconnect);
     };
   }, [accessToken]);
+  // A signed-in member's chats live on the server; only what it does not have yet is kept here.
+  const memberId = userIdFromToken(accessToken) || "";
+  const savedUnsentRef = useRef<{ memberId: string; json: string } | null>(null);
+  useEffect(() => {
+    if (!hydrated || !memberId) return;
+    let active = true;
+    void loadUnsent(memberId).then((unsent) => {
+      if (!active) return;
+      savedUnsentRef.current = { memberId, json: "" };
+      // A new object either way, so the saving below looks once at what is waiting now.
+      setChatMessages((current) => withUnsent(current, unsent));
+    });
+    return () => {
+      active = false;
+      savedUnsentRef.current = null;
+    };
+  }, [hydrated, memberId]);
+  useEffect(() => {
+    const saved = savedUnsentRef.current;
+    // Not before what was waiting has been read, or it would be written over.
+    if (!saved || saved.memberId !== memberId) return;
+    const json = JSON.stringify(unsentOf(chatMessages));
+    if (json === saved.json) return;
+    saved.json = json;
+    void saveUnsent(memberId, json).catch(() => undefined);
+  }, [chatMessages, memberId]);
+  /** Set further down, where messages are sent. */
+  const retryWaitingRef = useRef<() => void>(() => undefined);
+  const someWaiting = Object.values(chatMessages).some((list) =>
+    list.some((message) => message.sendState === "waiting"),
+  );
+  useEffect(() => {
+    if (!hydrated || !accessToken || !someWaiting) return;
+    const retry = () => retryWaitingRef.current();
+    const timer = setInterval(retry, 6000);
+    const socket = getChatSocket();
+    socket?.on("connect", retry);
+    const appState =
+      Platform.OS === "web" ? null : AppState.addEventListener("change", retry);
+    return () => {
+      clearInterval(timer);
+      socket?.off("connect", retry);
+      appState?.remove();
+    };
+  }, [hydrated, accessToken, someWaiting]);
+  // The open chat's notifications close, like WhatsApp: its messages are being read here.
+  useEffect(() => {
+    if (screen !== "chat" || !accessToken || !conversationPartner.id) return;
+    return clearChatNotifications(conversationIdFor(conversationPartner));
+  }, [screen, conversationPartner.id, accessToken]);
   // Live events for the chat that is open: new messages, ticks, edits,
   // typing and the partner's online/offline state.
   useEffect(() => {
@@ -1839,11 +1953,9 @@ function MilaanApp() {
     const backendMatchId = conversationIdFor(conversationPartner);
     let partnerId = "";
     let typingTimer: ReturnType<typeof setTimeout> | null = null;
-    const rank: Record<string, number> = { sent: 0, delivered: 1, read: 2 };
-    const chatVisible = () =>
-      typeof document === "undefined" || document.visibilityState !== "hidden";
+    // Only while the person can see them: an app in the background has read nothing.
     const markRead = () => {
-      if (chatVisible()) emitChatRead(backendMatchId);
+      if (appVisible()) emitChatRead(backendMatchId);
     };
     const patchPresence = (
       patch: Partial<{
@@ -1891,10 +2003,9 @@ function MilaanApp() {
       )
         return;
       const incoming = data.message;
-      setChatMessages((current) => ({
-        ...current,
-        [matchId]: mergeChatMessageList(current[matchId] ?? [], [incoming]),
-      }));
+      setChatMessages((current) =>
+        changeThread(current, matchId, (list) => mergeChatMessageList(list, [incoming])),
+      );
       patchPresence({ typing: false });
       markRead();
     };
@@ -1908,10 +2019,9 @@ function MilaanApp() {
       )
         return;
       const incoming = data.message;
-      setChatMessages((current) => ({
-        ...current,
-        [matchId]: mergeChatMessageList(current[matchId] ?? [], [incoming]),
-      }));
+      setChatMessages((current) =>
+        changeThread(current, matchId, (list) => mergeChatMessageList(list, [incoming])),
+      );
     };
     const onStatus = (data: {
       conversationId?: string;
@@ -1925,8 +2035,7 @@ function MilaanApp() {
       setChatMessages((current) => ({
         ...current,
         [matchId]: (current[matchId] ?? []).map((message) =>
-          ids.has(message.id) &&
-          (rank[status] ?? 0) > (rank[message.status] ?? 0)
+          ids.has(message.id) && furthestStatus(message.status, status) !== message.status
             ? { ...message, status }
             : message,
         ),
@@ -1952,21 +2061,31 @@ function MilaanApp() {
         ...(data.online ? {} : { typing: false }),
       });
     };
+    // Back in the chat, or connected again: what came meanwhile is fetched at once.
     const onVisible = () => {
-      if (chatVisible()) emitChatRead(backendMatchId);
+      if (!appVisible()) return;
+      markRead();
+      chatCatchUpRef.current();
     };
-    socket.on("connect", watch);
+    const onReconnect = () => {
+      watch();
+      chatCatchUpRef.current();
+    };
+    socket.on("connect", onReconnect);
     socket.on("message:new", onNew);
     socket.on("message:update", onUpdate);
     socket.on("message:status", onStatus);
     socket.on("typing", onTyping);
     socket.on("presence", onPresence);
+    const appState =
+      Platform.OS === "web" ? null : AppState.addEventListener("change", onVisible);
     if (typeof document !== "undefined")
       document.addEventListener("visibilitychange", onVisible);
     if (socket.connected) watch();
     return () => {
       if (typingTimer) clearTimeout(typingTimer);
-      socket.off("connect", watch);
+      appState?.remove();
+      socket.off("connect", onReconnect);
       socket.off("message:new", onNew);
       socket.off("message:update", onUpdate);
       socket.off("message:status", onStatus);
@@ -1995,6 +2114,7 @@ function MilaanApp() {
     const backendMatchId = conversationIdFor(conversationPartner);
     let tick = 0;
     const poll = () => {
+      if (!appVisible()) return;
       tick += 1;
       // Presence/typing arrive over the socket; poll only every ~30s then.
       if (chatSocketConnectedRef.current && tick % 10 !== 1) return;
@@ -2178,33 +2298,64 @@ function MilaanApp() {
         setChatLoadingOlder((current) => ({ ...current, [matchId]: false }));
       });
   };
+  /** Whether the open chat's newest messages have come; until they have, the poll asks for them. */
+  type NewestPage = { state: "loading" | "loaded" | "failed" };
   const subscribePersistedChatMessages = (
     conversationId: string,
-    onMessage: (message: ChatMessage) => void,
+    newest: NewestPage,
+    onMessages: (messages: ChatMessage[], wholePage: boolean) => void,
   ) => {
     if (!accessToken)
-      return subscribePersistedChatMessagesPreview(conversationId, onMessage);
+      return subscribePersistedChatMessagesPreview(conversationId, (message) =>
+        onMessages([message], false),
+      );
     let active = true;
-    let sinceMs = Date.now();
+    let asking = false;
+    let askAgain = false;
+    let seenUntil = Date.now();
     let tick = 0;
-    const poll = () => {
-      if (!active) return;
+    const poll = (now = false) => {
+      // Asking for messages marks them read, so never from the background.
+      if (!active || newest.state === "loading" || !appVisible()) return;
+      if (asking) {
+        // That answer may be from before the app went to the background.
+        askAgain ||= now;
+        return;
+      }
       tick += 1;
       // Socket delivers new messages instantly; poll only every ~15s then.
-      if (chatSocketConnectedRef.current && tick % 5 !== 0) return;
+      if (!now && chatSocketConnectedRef.current && tick % 5 !== 0) return;
       const pollStartedAt = Date.now();
-      void chatApi
-        .fetchMessagesSince(accessToken, conversationId, sinceMs)
+      // By the server's clock, with a little overlap: a phone set a few minutes ahead
+      // used to ask for messages from the future, and got none.
+      const since = serverTimeAt(seenUntil);
+      const wholePage = newest.state === "failed" || since === null;
+      asking = true;
+      void (wholePage
+        ? chatApi.fetchMessages(accessToken, conversationId, { limit: CHAT_PAGE_SIZE })
+        : chatApi.fetchMessagesSince(accessToken, conversationId, since - 3000)
+      )
         .then((messages) => {
           if (!active) return;
-          sinceMs = pollStartedAt;
-          messages.forEach(onMessage);
+          newest.state = "loaded";
+          seenUntil = pollStartedAt;
+          if (messages.length) onMessages(messages, wholePage);
         })
-        .catch(() => undefined);
+        .catch(() => undefined)
+        .finally(() => {
+          asking = false;
+          if (askAgain) {
+            askAgain = false;
+            poll(true);
+          }
+        });
     };
-    const timer = setInterval(poll, 3000);
+    const catchUp = () => poll(true);
+    chatCatchUpRef.current = catchUp;
+    const timer = setInterval(() => poll(), 3000);
     return () => {
       active = false;
+      if (chatCatchUpRef.current === catchUp) chatCatchUpRef.current = () => undefined;
       clearInterval(timer);
     };
   };
@@ -2576,8 +2727,10 @@ function MilaanApp() {
       }));
       return true;
     }
+    // Tried again: the date plan or the live location is already set up on the server.
+    const again = !!message.sendState;
     let nextMessage = message;
-    if (message.type === "date" && message.date) {
+    if (!again && message.type === "date" && message.date) {
       const proposalResult = await persistDateProposal(
         conversationIdFor(match),
         message.date,
@@ -2606,7 +2759,7 @@ function MilaanApp() {
           },
         };
     }
-    if (message.type === "location" && message.location?.live) {
+    if (!again && message.type === "location" && message.location?.live) {
       const locationResult = await persistLiveLocationShare(
         conversationIdFor(match),
         message.location,
@@ -2621,19 +2774,38 @@ function MilaanApp() {
       )
         return false;
     }
-    const result = await persistChatMessage(
-      conversationIdFor(match),
-      nextMessage,
+    // In the chat at once; the server's copy, with its time, takes its place when it lands.
+    setChatMessages((current) =>
+      changeThread(current, matchId, (list) => addPendingMessage(list, nextMessage)),
     );
+    // One after another in each chat, so they land in the order they were written.
+    const turn = (sendQueueRef.current[matchId] ?? Promise.resolve())
+      .then(() => persistChatMessage(conversationIdFor(match), { ...nextMessage, sendState: undefined }))
+      .catch((): PersistenceResult => ({ saved: false, reason: "error", temporary: true }));
+    sendQueueRef.current[matchId] = turn;
+    const result = await turn;
+    const notSent = (state: "waiting" | "failed") =>
+      setChatMessages((current) =>
+        changeThread(current, matchId, (list) => setSendState(list, message.id, state)),
+      );
+    // No connection: it waits in the chat and goes again by itself, with the same id, so it
+    // can never arrive twice.
+    if (!result.saved && "temporary" in result && result.temporary) {
+      notSent("waiting");
+      return false;
+    }
     if (
       !confirmMemberMutation(
         result,
         "Message not sent",
         "Your message could not be delivered securely. Please try again.",
       )
-    )
+    ) {
+      notSent("failed");
       return false;
+    }
     if (!isChatMessage(result.data)) {
+      notSent("failed");
       setAppNotice({
         title: "Message not sent",
         body: "The secure server returned an invalid message acknowledgement.",
@@ -2644,22 +2816,29 @@ function MilaanApp() {
     }
     const acknowledged = result.data as ChatMessage;
     const cachedStatus = messageStatusCacheRef.current[acknowledged.id];
-    const statusOrder: Record<string, number> = {
-      sent: 0,
-      delivered: 1,
-      read: 2,
+    const withStatus = {
+      ...acknowledged,
+      status: furthestStatus(cachedStatus, acknowledged.status),
     };
-    const withStatus =
-      cachedStatus &&
-      (statusOrder[cachedStatus] ?? 0) > (statusOrder[acknowledged.status] ?? 0)
-        ? { ...acknowledged, status: cachedStatus }
-        : acknowledged;
-    setChatMessages((current) => ({
-      ...current,
-      [matchId]: mergeChatMessageList(current[matchId] ?? [], [withStatus]),
-    }));
+    setChatMessages((current) =>
+      changeThread(current, matchId, (list) => mergeChatMessageList(list, [withStatus])),
+    );
     return true;
   };
+  // Messages waiting for the connection go again: when it is back, when the app is opened,
+  // and every few seconds until then.
+  const retryWaitingMessages = () => {
+    if (!accessToken || !appVisible()) return;
+    for (const [matchId, list] of Object.entries(chatMessages)) {
+      const target =
+        conversationPartner.id === matchId
+          ? conversationPartner
+          : ({ id: matchId, matchId } as Match);
+      for (const message of list)
+        if (message.sendState === "waiting") void appendChatMessage(target, message);
+    }
+  };
+  retryWaitingRef.current = retryWaitingMessages;
   const replaceChatMessage = (
     matchId: string,
     messageId: string,
@@ -2705,8 +2884,12 @@ function MilaanApp() {
       )
     )
       return false;
-    if (isChatMessage(result.data))
-      replaceChatMessage(match.id, messageId, () => result.data as ChatMessage);
+    if (isChatMessage(result.data)) {
+      const saved = result.data;
+      setChatMessages((threads) =>
+        changeThread(threads, match.id, (list) => mergeChatMessageList(list, [saved])),
+      );
+    }
     return true;
   };
   const deleteChatMessage = async (match: Match, messageId: string) => {
@@ -2714,6 +2897,13 @@ function MilaanApp() {
       (message) => message.id === messageId,
     );
     if (!current || current.mine === false) return false;
+    // The server never got it: it only goes from this phone.
+    if (current.sendState) {
+      setChatMessages((threads) =>
+        changeThread(threads, match.id, (list) => list.filter((message) => message.id !== messageId)),
+      );
+      return true;
+    }
     if (memberDataRuntime.source === "preview" || isPreviewAccessMode) {
       replaceChatMessage(match.id, messageId, (message) =>
         applyMessageDeletion(message),
@@ -2746,6 +2936,7 @@ function MilaanApp() {
       reaction?: string | null;
     },
   ) => {
+    const before = (chatMessages[match.id] ?? []).find((message) => message.id === messageId);
     replaceChatMessage(match.id, messageId, (message) => ({
       ...message,
       starredByMe: input.starred ?? message.starredByMe,
@@ -2768,6 +2959,13 @@ function MilaanApp() {
       input,
     );
     if (!result.saved) {
+      // Back to how it was: the other person never saw this change.
+      replaceChatMessage(match.id, messageId, (message) => ({
+        ...message,
+        starredByMe: before?.starredByMe,
+        pinnedAt: before?.pinnedAt,
+        reactions: before?.reactions,
+      }));
       setAppNotice({
         title: "Message action not synced",
         body: memberMutationFailureMessage(
@@ -3276,6 +3474,9 @@ function MilaanApp() {
   };
   const resetDemo = async () => {
     await Promise.all([clearAppState(), coupleModeRepository.clear()]);
+    // Signed out: nothing of this member's chats stays on the phone.
+    savedUnsentRef.current = null;
+    if (memberId) await saveUnsent(memberId, "{}").catch(() => undefined);
     setCoupleMode(initialCoupleModeState);
     setChatLaunchTool(null);
     setVerified(initialPersistedState.verified);

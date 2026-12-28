@@ -3,7 +3,7 @@ const path = require("path");
 const { withAndroidManifest, withAppBuildGradle, withDangerousMod, withMainActivity } = require("@expo/config-plugins");
 
 const SOURCE = path.join(__dirname, "callScreen");
-const FILES = ["CallMessagingService.kt"];
+const FILES = ["CallMessagingService.kt", "ChatReplyReceiver.kt"];
 const EXPO_SERVICE = "expo.modules.notifications.service.ExpoFirebaseMessagingService";
 // Expo's messaging service extends Firebase's, and expo-notifications keeps Firebase
 // as a private dependency, so the app has to compile against it directly.
@@ -52,6 +52,16 @@ module.exports = function withCallScreen(config) {
     app.service.push({
       $: { "android:name": ".CallMessagingService", "android:exported": "true" },
       "intent-filter": [{ action: [{ $: { "android:name": "com.google.firebase.MESSAGING_EVENT" } }] }],
+    });
+
+    // Expo sends notification answers to the receiver with the highest priority: ours, which
+    // extends Expo's and sends a chat reply itself, so it works with the app closed too.
+    app.receiver = (app.receiver || []).filter((r) => !(r.$ && r.$["android:name"] === ".ChatReplyReceiver"));
+    app.receiver.push({
+      $: { "android:name": ".ChatReplyReceiver", "android:exported": "false" },
+      "intent-filter": [
+        { $: { "android:priority": "1" }, action: [{ $: { "android:name": "expo.modules.notifications.NOTIFICATION_EVENT" } }] },
+      ],
     });
 
     // The old native call screen is gone: the app's own call screen shows the call.

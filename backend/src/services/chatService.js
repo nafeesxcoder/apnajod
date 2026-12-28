@@ -4,6 +4,9 @@ const pushService = require("./pushService");
 const { chatPreviewText } = require("../utils/chatPreview");
 const realtime = require("./realtime");
 const followService = require("./followService");
+const { readReplyKey, deviceMark } = require("./chatReplyKey");
+const { currentSuspension } = require("./suspensionService");
+const { suspendedMessage } = require("../utils/suspension");
 
 /**
  * A direct conversation is addressed by the OTHER person's user id, which is
@@ -155,7 +158,18 @@ async function getOwnedMessage(peerId, userId, messageId) {
   return rows[0];
 }
 
+/** The app's limit for typed words, with room for the quoted line a reply carries. */
+const MAX_TEXT = 4000 + 300;
+
+function badRequest(message) {
+  const err = new Error(message);
+  err.status = 400;
+  return err;
+}
+
 async function editMessage(peerId, userId, messageId, text) {
+  if (!text.trim()) throw badRequest("A message cannot be empty.");
+  if (text.length > MAX_TEXT) throw badRequest("This message is too long.");
   const conversationId = storageKey(userId, peerId);
   const row = await getOwnedMessage(peerId, userId, messageId);
   if (row.sender_id !== userId) {
@@ -168,6 +182,7 @@ async function editMessage(peerId, userId, messageId, text) {
     err.status = 400;
     throw err;
   }
+  if (row.message_type !== "text") throw badRequest("Only a text message can be edited.");
   const payload = parseJsonColumn(row.payload, {});
   payload.text = text;
   await query(
@@ -297,6 +312,9 @@ async function deleteMessage(peerId, userId, messageId) {
   return rowToMessage(updated, userId);
 }
 
+/** True for a message this member has not hidden ("Delete for me", "Clear chat"). Takes the member's id. */
+const NOT_HIDDEN = "NOT JSON_CONTAINS(COALESCE(hidden_by, JSON_ARRAY()), JSON_QUOTE(?))";
+
 /**
  * "Clear chat": every message in this chat goes from your side only (the other
  * person keeps theirs). New messages after that show as usual.
@@ -304,21 +322,19 @@ async function deleteMessage(peerId, userId, messageId) {
 async function clearConversationForMe(peerId, userId) {
   await assertParticipant(peerId, userId);
   const conversationId = storageKey(userId, peerId);
-  const rows = await query("SELECT id, hidden_by FROM chat_messages WHERE conversation_id = ?", [conversationId]);
-  let cleared = 0;
-  for (const row of rows) {
-    const hidden = parseJsonColumn(row.hidden_by, []);
-    if (hidden.includes(userId)) continue;
-    await query(
-      "UPDATE chat_messages SET hidden_by = ?, updated_at_ms = ? WHERE id = ? AND conversation_id = ?",
-      [JSON.stringify([...hidden, userId]), Date.now(), row.id, conversationId],
-    );
-    cleared += 1;
-  }
-  return { ok: true, cleared };
+  // One statement however long the chat is.
+  const result = await query(
+    `UPDATE chat_messages
+        SET hidden_by = JSON_ARRAY_APPEND(COALESCE(hidden_by, JSON_ARRAY()), '$', ?), updated_at_ms = ?
+      WHERE conversation_id = ? AND ${NOT_HIDDEN}`,
+    [userId, Date.now(), conversationId, userId],
+  );
+  return { ok: true, cleared: Number(result?.affectedRows) || 0 };
 }
 
 async function setMessageState(peerId, userId, messageId, input) {
+  if (input.reaction && (typeof input.reaction !== "string" || input.reaction.length > 32))
+    throw badRequest("That reaction is not valid.");
   const conversationId = storageKey(userId, peerId);
   const row = await getOwnedMessage(peerId, userId, messageId);
   let starredBy = parseJsonColumn(row.starred_by, []);
@@ -499,6 +515,9 @@ async function sendMessage(peerId, userId, message, options = {}) {
   const conversationId = storageKey(userId, peerId);
   const participants = await assertParticipant(peerId, userId);
   const id = String(message.id || crypto.randomUUID());
+  if (id.length > 64) throw badRequest("A valid message id is required.");
+  if (typeof message.text === "string" && message.text.length > MAX_TEXT)
+    throw badRequest("This message is too long.");
   // The time a message arrives is the server's, never the sender's phone clock:
   // a phone that is set wrong would otherwise file its messages under the wrong time.
   const createdAtMs = Date.now();
@@ -514,6 +533,10 @@ async function sendMessage(peerId, userId, message, options = {}) {
     editedAt: _editedAt,
     deletedAt: _deletedAt,
     deletedForEveryone: _deletedForEveryone,
+    hiddenForMe: _hiddenForMe,
+    // Only the sender's phone knows these: still uploading, waiting to be sent, not sent.
+    uploading: _uploading,
+    sendState: _sendState,
     ...payload
   } = message;
   // A reply to someone's story: only the label is kept, never the story itself.
@@ -528,27 +551,37 @@ async function sendMessage(peerId, userId, message, options = {}) {
   } else if (retentionMode === "after_seen") {
     deleteAfterSeen = 1;
   }
-  await query(
-    `INSERT INTO chat_messages (id, conversation_id, sender_id, message_type, payload, status, created_at_ms, updated_at_ms, expires_at, delete_after_seen)
-     VALUES (?, ?, ?, ?, ?, 'sent', ?, ?, ?, ?)
-     ON DUPLICATE KEY UPDATE payload = VALUES(payload)`,
-    [
-      id,
-      conversationId,
-      userId,
-      message.type || "text",
-      JSON.stringify(payload),
-      createdAtMs,
-      createdAtMs,
-      expiresAt,
-      deleteAfterSeen,
-    ],
-  );
+  // A phone that heard no answer sends the same id again: that message is already here, so it
+  // is answered with, and the other person is not told twice. Someone else's id is refused,
+  // or either of the two could write over the other's message.
+  let resent = false;
+  try {
+    await query(
+      `INSERT INTO chat_messages (id, conversation_id, sender_id, message_type, payload, status, created_at_ms, updated_at_ms, expires_at, delete_after_seen)
+     VALUES (?, ?, ?, ?, ?, 'sent', ?, ?, ?, ?)`,
+      [
+        id,
+        conversationId,
+        userId,
+        message.type || "text",
+        JSON.stringify(payload),
+        createdAtMs,
+        createdAtMs,
+        expiresAt,
+        deleteAfterSeen,
+      ],
+    );
+  } catch (error) {
+    if (error?.code !== "ER_DUP_ENTRY") throw error;
+    resent = true;
+  }
   const [row] = await query(
     `SELECT * FROM chat_messages WHERE id = ? AND conversation_id = ?`,
     [id, conversationId],
   );
+  if (resent && String(row?.sender_id) !== String(userId)) throw replyError(409, "This message id is already used.");
   const stored = rowToMessage(row, userId);
+  if (resent) return stored;
   const recipientId = participants.find((pid) => pid !== userId);
   if (recipientId) {
     realtime.emitToUser(recipientId, "message:new", {
@@ -566,17 +599,86 @@ async function sendMessage(peerId, userId, message, options = {}) {
   return stored;
 }
 
-async function notifyRecipient(conversationId, senderId, recipientId, message, options = {}) {
-  await query(
-    `UPDATE chat_messages SET status = 'delivered', updated_at_ms = ?
-     WHERE id = ? AND conversation_id = ? AND status = 'sent'`,
-    [Date.now(), message.id, conversationId],
+function replyError(status, message) {
+  const err = new Error(message);
+  err.status = status;
+  return err;
+}
+
+/**
+ * A reply typed in a chat notification: the key from the push says who writes to whom,
+ * so the app does not have to be open or signed in. The key stops working once that
+ * phone no longer gets this member's notifications (signed out, or another account).
+ */
+async function replyFromPush({ key, id, text } = {}) {
+  const parsed = readReplyKey(key);
+  const phones = parsed
+    ? await query("SELECT token FROM device_push_tokens WHERE user_id = ?", [parsed.userId])
+    : [];
+  if (!phones.some((phone) => deviceMark(phone.token) === parsed.device))
+    throw replyError(401, "This reply key is not valid.");
+  const { userId, peerId } = parsed;
+  const suspension = await currentSuspension(userId);
+  if (suspension.suspended) throw replyError(403, suspendedMessage(suspension.until));
+  const words = typeof text === "string" ? text.trim() : "";
+  if (!words) throw replyError(400, "The reply is empty.");
+  if (typeof id !== "string" || !/^[\w-]{8,64}$/.test(id)) throw replyError(400, "A valid message id is required.");
+  // The phone tries again with the same id when it heard no answer: already sent is sent.
+  const [sent] = await query(
+    "SELECT sender_id FROM chat_messages WHERE id = ? AND conversation_id = ?",
+    [id, storageKey(userId, peerId)],
   );
-  realtime.emitToUser(senderId, "message:status", {
-    conversationId,
-    ids: [message.id],
-    status: "delivered",
-  });
+  if (sent) {
+    if (String(sent.sender_id) !== userId) throw replyError(409, "This message id is already used.");
+    return { id };
+  }
+  const stored = await sendMessage(peerId, userId, { id, type: "text", text: words });
+  // The app, if it is running with this chat open, shows the reply too.
+  realtime.emitToUser(userId, "message:update", { conversationId: peerId, message: stored });
+  // Whoever answers a message has read it. Not waited for: the phone needs its answer quickly.
+  markConversationRead(peerId, userId).catch(() => undefined);
+  return { id };
+}
+
+/** This member's app has just connected: what was waiting for them is now delivered. */
+async function markDelivered(userId) {
+  const rows = await query(
+    `SELECT id, conversation_id, sender_id FROM chat_messages
+      WHERE ${MY_CHATS} AND sender_id <> ? AND status = 'sent' AND deleted_for_everyone = 0`,
+    [userId, userId, userId],
+  );
+  const chats = new Map();
+  for (const row of rows) {
+    const chat = chats.get(row.conversation_id) ?? { senderId: row.sender_id, ids: [] };
+    chat.ids.push(row.id);
+    chats.set(row.conversation_id, chat);
+  }
+  for (const [conversationId, { senderId, ids }] of chats) {
+    await query(
+      `UPDATE chat_messages SET status = 'delivered', updated_at_ms = ?
+        WHERE conversation_id = ? AND status = 'sent' AND id IN (${ids.map(() => "?").join(",")})`,
+      [Date.now(), conversationId, ...ids],
+    );
+    realtime.emitToUser(senderId, "message:status", { conversationId: userId, ids, status: "delivered" });
+  }
+}
+
+async function notifyRecipient(conversationId, senderId, recipientId, message, options = {}) {
+  // The second tick is for a message that got there: now if their app is connected,
+  // otherwise when it next connects (markDelivered).
+  if (realtime.isOnline(recipientId)) {
+    await query(
+      `UPDATE chat_messages SET status = 'delivered', updated_at_ms = ?
+       WHERE id = ? AND conversation_id = ? AND status = 'sent'`,
+      [Date.now(), message.id, conversationId],
+    );
+    realtime.emitToUser(senderId, "message:status", {
+      // By the other person's id, as every chat event: the app dropped it under the storage id.
+      conversationId: recipientId,
+      ids: [message.id],
+      status: "delivered",
+    });
+  }
   // The caller sends its own notification (a Ludo invite opens the game).
   if (options.push === false) return;
   const settingsRows = await query(
@@ -992,55 +1094,77 @@ function listFlags(settings, lastAt) {
   };
 }
 
+/**
+ * The chats this member is in ("dm:<a>:<b>"). Takes the member's id twice. The second half
+ * uses the index on participant_b (migration 091), which holds this same expression (MySQL only
+ * matches it with _utf8mb4 written out); without
+ * the index it still works, only slower.
+ */
+const MY_CHATS =
+  "(conversation_id LIKE CONCAT('dm:', ?, ':%') OR SUBSTRING_INDEX(conversation_id, _utf8mb4':', -1) = ?)";
+
 async function listConversations(userId, limit = 100) {
   const rows = await query(
     `SELECT m.conversation_id,
             MAX(m.created_at_ms) AS last_at,
-            SUM(CASE WHEN m.sender_id <> ? AND m.status <> 'read' THEN 1 ELSE 0 END) AS unread
+            SUM(CASE WHEN m.sender_id <> ? AND m.status <> 'read' AND ${NOT_HIDDEN} THEN 1 ELSE 0 END) AS unread
        FROM chat_messages m
       WHERE m.deleted_for_everyone = 0
-        AND (m.conversation_id LIKE CONCAT('dm:', ?, ':%')
-          OR m.conversation_id LIKE CONCAT('dm:%:', ?))
+        AND ${MY_CHATS}
       GROUP BY m.conversation_id
       ORDER BY last_at DESC
       LIMIT ${Number(limit)}`,
-    [userId, userId, userId],
+    [userId, userId, userId, userId],
   );
   if (!rows.length) return [];
 
   // 🔥 for every chat in one go. Lazy-required: streakService needs the
   // db module only, but keeping it out of the top keeps load order simple.
-  const streaks = await require("./streakService").forMember(userId);
-
+  const { forMember } = require("./streakService");
   // Your own settings for each chat: pinned, archived, muted.
-  const settingRows = await query(
-    "SELECT conversation_id, settings FROM chat_conversation_settings WHERE user_id = ?",
-    [userId],
-  );
-  const settingsFor = new Map(settingRows.map((s) => [s.conversation_id, parseJsonColumn(s.settings, {})]));
-
-  const out = [];
+  const others = new Map();
   for (const row of rows) {
     const [, a, b] = String(row.conversation_id).split(":");
     const otherId = a === userId ? b : a;
-    if (!otherId) continue;
-
-    const [last] = await query(
-      `SELECT * FROM chat_messages
-        WHERE conversation_id = ? AND deleted_for_everyone = 0
-        ORDER BY created_at_ms DESC LIMIT 1`,
-      [row.conversation_id],
-    );
-    const [person] = await query(
+    if (otherId) others.set(row.conversation_id, otherId);
+  }
+  const otherIds = [...new Set(others.values())];
+  if (!otherIds.length) return [];
+  // All of these together, not one chat after another: the list opens as fast with many chats.
+  const [streaks, settingRows, people, lastRows] = await Promise.all([
+    forMember(userId),
+    query("SELECT conversation_id, settings FROM chat_conversation_settings WHERE user_id = ?", [userId]),
+    query(
       // The first profile photo, so the chat list and header show a face
       // (most members never set users.avatar_url).
       `SELECT u.id, u.username, u.full_name,
               COALESCE((SELECT ph.photo_url FROM profile_photos ph WHERE ph.user_id = u.id ORDER BY ph.position ASC LIMIT 1), u.avatar_url) AS avatar_url,
               u.is_private
-         FROM users u WHERE u.id = ? AND u.deleted_at IS NULL`,
-      [otherId],
-    );
+         FROM users u WHERE u.id IN (${otherIds.map(() => "?").join(",")}) AND u.deleted_at IS NULL`,
+      otherIds,
+    ),
+    // The newest message this member still sees: one they deleted for themselves is not shown here.
+    Promise.all(
+      [...others.keys()].map((conversationId) =>
+        query(
+          `SELECT * FROM chat_messages
+            WHERE conversation_id = ? AND deleted_for_everyone = 0 AND ${NOT_HIDDEN}
+            ORDER BY created_at_ms DESC LIMIT 1`,
+          [conversationId, userId],
+        ).then(([last]) => [conversationId, last]),
+      ),
+    ),
+  ]);
+  const personFor = new Map(people.map((person) => [person.id, person]));
+  const lastFor = new Map(lastRows);
+  const settingsFor = new Map(settingRows.map((s) => [s.conversation_id, parseJsonColumn(s.settings, {})]));
+
+  const out = [];
+  for (const row of rows) {
+    const otherId = others.get(row.conversation_id);
+    const person = personFor.get(otherId);
     if (!person) continue;
+    const last = lastFor.get(row.conversation_id);
 
     out.push({
       conversationId: otherId,
@@ -1062,6 +1186,8 @@ async function listConversations(userId, limit = 100) {
 }
 
 module.exports = {
+  MY_CHATS,
+  markDelivered,
   cleanBackground,
   storageKey,
   listConversations,
@@ -1077,6 +1203,7 @@ module.exports = {
   listMessages,
   pageOptions,
   sendMessage,
+  replyFromPush,
   clearConversationForMe,
   createDateProposal,
   updateDatePlanStatus,

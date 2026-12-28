@@ -1,3 +1,4 @@
+import { restoreUnsent } from './domain/chatMessageList';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export type DatePlanStatus = 'proposed' | 'accepted' | 'declined' | 'countered' | 'completed' | 'cancelled' | 'no_show' | 'unresponsive';
@@ -69,6 +70,11 @@ export type ChatMessage = {
   linkPreview?: { url: string; host: string; title: string; description: string; safety: 'safe' | 'caution' | 'danger' };
   createdAt: number;
   status: 'sent' | 'delivered' | 'read';
+  /**
+   * Local-only, for your own message until the server has it: on its way, waiting for the
+   * connection (it goes again by itself), or refused (you choose).
+   */
+  sendState?: 'sending' | 'waiting' | 'failed';
   // Local-only: the media is still uploading, so the bubble shows a loader.
   // Never sent to the server or persisted.
   uploading?: boolean;
@@ -275,7 +281,7 @@ export async function loadAppState(): Promise<PersistedAppState> {
         text:message,
         createdAt:Date.now()+index,
         status:'read' as const,
-      }:message),
+      }:restoreUnsent(message)),
     ]));
     const profileDraft = { ...initialProfileDraft, ...(parsed.profileDraft ?? {}) };
     const hasLegacyDemoProfile = !parsed.onboardingComplete

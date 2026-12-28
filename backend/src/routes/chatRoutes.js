@@ -2,6 +2,7 @@
 const chatController = require('../controllers/chatController');
 const { requireAuth } = require('../middleware/auth');
 const chatUpload = require('../middleware/chatUpload');
+const { readReplyKey } = require('../services/chatReplyKey');
 
 const rateLimit = require('express-rate-limit');
 
@@ -14,7 +15,21 @@ const gifLimiter = rateLimit({
   message: { error: 'Too many GIF searches. Please wait a moment.' },
 });
 
+const replyLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  // By member, from the key: many phones can share one mobile network address.
+  keyGenerator: (req) => `push-reply:${readReplyKey(req.body?.key)?.userId || req.ip}`,
+  message: { error: 'Too many replies. Please wait a moment.' },
+});
+
 const router = express.Router();
+
+// Before sign-in on purpose: a notification's Reply box sends the key from the chat push.
+router.post('/reply-from-push', replyLimiter, chatController.replyFromPush);
+
 router.use(requireAuth);
 
 router.get('/gifs/status', chatController.gifStatus);

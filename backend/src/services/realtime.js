@@ -109,6 +109,7 @@ function init(httpServer) {
     if (count === 1) {
       touchLastActive(userId);
       broadcastPresence(userId, true);
+      chat().markDelivered(userId).catch(() => undefined);
     }
 
     // Start watching a conversation: join the partner's presence room and

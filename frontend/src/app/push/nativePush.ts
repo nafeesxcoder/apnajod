@@ -10,6 +10,10 @@ export function startNativePush(_accessToken: string, _targets: PushTargets): ()
   return () => undefined;
 }
 
+export function clearChatNotifications(_peerId: string): () => void {
+  return () => undefined;
+}
+
 export async function forgetNativePush(_accessToken: string): Promise<void> {
   // Nothing on the web.
 }

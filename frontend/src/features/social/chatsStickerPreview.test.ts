@@ -18,7 +18,7 @@ describe('sticker preview in the chat list', () => {
   it('shows the sticker instead of the raw payload', () => {
     expect(chats).toContain("import { parseStickerPayload } from '../../../domain/chatMediaCatalog';");
     expect(chats).toContain('function stickerPreview(text: string): string | null {');
-    expect(chats).toContain('if (message.text) return stickerPreview(message.text) ?? message.text;');
+    expect(chats).toContain('if (message.text) return stickerPreview(message.text) ?? plainMessageText(message.text);');
   });
 
   it('falls back to "Sticker" when the payload cannot be decoded', () => {

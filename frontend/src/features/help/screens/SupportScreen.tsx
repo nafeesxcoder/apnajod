@@ -8,6 +8,7 @@ import { AppCanvas } from "../../../components/AppCanvas";
 import { brand, cardShadow, whiteCard } from "../../../components/brand";
 import { GlowPulse, PressScale, Reveal } from "../../../components/motion";
 import { fonts, palette, radius, typeScale } from "../../../theme";
+import { APP_VERSION } from "../../../app/appVersion";
 
 const MAX_WIDTH = 720;
 const SIDE_PADDING = 16;
@@ -89,7 +90,7 @@ export function SupportScreen({ onBack }: { onBack: () => void }) {
     const to = "contact@apnajoda.com";
     const subject = encodeURIComponent("Apnajoda Support");
     const body = encodeURIComponent(
-      "Hi Apnajoda team,\n\nI need help with:\n\n[Describe your issue here]\n\nApp version: 1.0.0\nMy username: [your username]\nMy mobile number: [your mobile number]",
+      `Hi Apnajoda team,\n\nI need help with:\n\n[Describe your issue here]\n\nApp version: ${APP_VERSION}\nMy username: [your username]\nMy mobile number: [your mobile number]`,
     );
 
     const gmailUrl = `https://mail.google.com/mail/?view=cm&to=${to}&su=${subject}&body=${body}`;

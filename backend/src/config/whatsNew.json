@@ -43,5 +43,10 @@
   ],
   "23": [
     { "icon": "refresh-circle", "title": "Update reminder", "text": "Until you update, a reminder shows each time you open the app." }
+  ],
+  "24": [
+    { "icon": "call", "title": "Calls on your lock screen", "text": "A call opens on the full screen even when your phone is locked, and the screen stays lit while it rings." },
+    { "icon": "arrow-undo", "title": "Reply from the notification", "text": "Answer a message right from its notification, without opening the app." },
+    { "icon": "chatbubbles", "title": "Smoother chats", "text": "Messages send faster, and one written without internet goes out by itself when you are back online." }
   ]
 }

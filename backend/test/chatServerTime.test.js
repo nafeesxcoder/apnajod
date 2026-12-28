@@ -15,5 +15,6 @@ test("a new message takes the server's time, not the sender's", () => {
 });
 
 test("a resent message keeps its first time", () => {
-  assert.match(service, /ON DUPLICATE KEY UPDATE payload = VALUES\(payload\)/);
+  assert.match(service, /if \(resent\) return stored;/);
+  assert.doesNotMatch(service, /ON DUPLICATE KEY UPDATE payload/);
 });

@@ -2,6 +2,7 @@ const crypto = require("crypto");
 const webpush = require("web-push");
 const { query } = require("../config/db");
 const env = require("../config/env");
+const { makeReplyKey } = require("./chatReplyKey");
 
 if (env.push.publicKey && env.push.privateKey) {
   webpush.setVapidDetails(
@@ -47,7 +48,7 @@ function isExpoToken(token) {
   return typeof token === "string" && token.length <= 255 && /^Expo(nent)?PushToken\[[^\]]+\]$/.test(token);
 }
 
-async function saveDeviceToken(userId, token, platform, ringtone) {
+async function saveDeviceToken(userId, token, platform, ringtone, chatReply = false) {
   if (!isExpoToken(token)) {
     const err = new Error("A valid device push token is required.");
     err.status = 400;
@@ -58,9 +59,9 @@ async function saveDeviceToken(userId, token, platform, ringtone) {
   // The ringtone this phone chose for calls (only a known one is kept).
   const ringKey = CALL_RINGTONES.includes(ringtone) ? ringtone : null;
   await query(
-    `INSERT INTO device_push_tokens (token, user_id, platform, call_ringtone) VALUES (?, ?, ?, ?)
-     ON DUPLICATE KEY UPDATE user_id = VALUES(user_id), platform = VALUES(platform), call_ringtone = VALUES(call_ringtone)`,
-    [token, userId, os, ringKey],
+    `INSERT INTO device_push_tokens (token, user_id, platform, call_ringtone, chat_reply) VALUES (?, ?, ?, ?, ?)
+     ON DUPLICATE KEY UPDATE user_id = VALUES(user_id), platform = VALUES(platform), call_ringtone = VALUES(call_ringtone), chat_reply = VALUES(chat_reply)`,
+    [token, userId, os, ringKey, chatReply ? 1 : 0],
   );
   return { ok: true };
 }
@@ -147,9 +148,35 @@ function callEndedMessages(rows, payload) {
     }));
 }
 
+/**
+ * A chat message to an Android app that builds its own chat notification (v24+):
+ * data only, so the app's messaging service gets it even while the app is closed
+ * and shows it with a Reply box. With a title, Android would show it by itself,
+ * without the box.
+ */
+function chatReplyMessage(message, userId) {
+  const peerId = message.data.conversationId;
+  // With these the phone sends the reply itself, so it goes out even with the app closed.
+  const reply = userId && peerId
+    ? { replyUrl: `${env.apiUrl}/chat/reply-from-push`, replyKey: makeReplyKey(userId, peerId, message.to) }
+    : {};
+  return {
+    to: message.to,
+    data: { ...message.data, title: message.title, message: message.body, channelId: message.channelId, ...reply },
+    priority: "high",
+  };
+}
+
 /** One message per phone. A call rings on the channel of that phone's own ringtone. */
-function messagesFor(rows, payload) {
+function messagesFor(rows, payload, userId) {
   if (payload?.type === "call_ended") return callEndedMessages(rows, payload);
+  if (payload?.categoryId === "chat_message") {
+    return rows.flatMap((row) =>
+      expoMessages([row.token], payload).map((message) =>
+        row.platform === "android" && row.chat_reply ? chatReplyMessage(message, userId) : message,
+      ),
+    );
+  }
   if (payload?.type !== "incoming_call") return expoMessages(rows.map((row) => row.token), payload);
   // The ringtone rides in the data, so the phone's call screen loops that one (the default when none).
   return rows.flatMap((row) =>
@@ -160,14 +187,14 @@ function messagesFor(rows, payload) {
 }
 
 async function notifyDevices(userId, payload) {
-  const rows = await query("SELECT token, platform, call_ringtone FROM device_push_tokens WHERE user_id = ?", [userId]);
+  const rows = await query("SELECT token, platform, call_ringtone, chat_reply FROM device_push_tokens WHERE user_id = ?", [userId]);
   if (!rows.length) return;
   const tokens = rows.map((row) => row.token);
   try {
     const response = await fetch(EXPO_PUSH_URL, {
       method: "POST",
       headers: { Accept: "application/json", "Content-Type": "application/json" },
-      body: JSON.stringify(messagesFor(rows, payload)),
+      body: JSON.stringify(messagesFor(rows, payload, userId)),
       signal: AbortSignal.timeout(10000),
     });
     const result = await response.json().catch(() => ({}));

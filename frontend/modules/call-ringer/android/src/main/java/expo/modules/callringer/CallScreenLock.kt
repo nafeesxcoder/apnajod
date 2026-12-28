@@ -17,6 +17,8 @@ import android.view.WindowManager
 object CallScreenLock {
   private const val SCHEME = "apnajoda"
   private const val HOST = "incoming-call"
+  /** A call rings for a minute at most. */
+  private const val RING_MS = 60_000L
 
   /** The app, opened on the call: ring (show it), accept, or decline. */
   fun openApp(context: Context, fields: Map<String, String?>, action: String, requestCode: Int): PendingIntent? {
@@ -40,7 +42,18 @@ object CallScreenLock {
   @JvmStatic
   fun apply(activity: Activity, intent: Intent?) {
     val data = intent?.data ?: return
-    if (data.scheme == SCHEME && data.host == HOST) set(activity, true)
+    if (data.scheme == SCHEME && data.host == HOST) {
+      set(activity, true)
+      keepScreenOn(activity, true)
+      // The app turns this off itself; this is for when it never gets to (signed out, no network).
+      activity.window.decorView.postDelayed({ keepScreenOn(activity, false) }, RING_MS)
+    }
+  }
+
+  /** Over the lock screen a phone goes dark after about 10 seconds; a ringing call keeps it lit. */
+  fun keepScreenOn(activity: Activity, on: Boolean) {
+    val flag = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+    if (on) activity.window.addFlags(flag) else activity.window.clearFlags(flag)
   }
 
   fun set(activity: Activity, on: Boolean) {

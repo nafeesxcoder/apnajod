@@ -64,9 +64,40 @@ export function isConversationMuted(settings:CoupleChatSettings,now=Date.now()){
   return settings.notificationMode==='muted'&&(!settings.mutedUntil||settings.mutedUntil>now);
 }
 
-export function applyMessageEdit(message:ChatMessage,text:string,editedAt=Date.now()):ChatMessage{
-  const clean=text.trim().slice(0,2000);
-  return {...message,text:clean,editedAt,linkPreview:buildPrivacySafeLinkPreview(clean)};
+export const CHAT_TEXT_LIMIT = 4000;
+
+// Replies store a parent id and a short quote ahead of the editable body.
+export function parseQuotedReply(text?: string) {
+  if (!text?.startsWith("↩REPLY|")) return null;
+  const [, parentId, quote, ...body] = text.split("|");
+  if (!parentId || quote === undefined || !body.length) return null;
+  return { parentId, quote, body: body.join("|") };
+}
+
+/** Enough of the quoted message to fill the three lines shown over the reply. */
+const QUOTE_LIMIT = 160;
+
+export function quotedReplyText(parentId: string, quote: string, body: string) {
+  const short = quote.length > QUOTE_LIMIT ? `${quote.slice(0, QUOTE_LIMIT - 1)}…` : quote;
+  return ["↩REPLY", parentId, short.replaceAll("|", "│"), body].join("|");
+}
+
+/** The words of a message for one-line previews: never the reply or game code around them. */
+export function plainMessageText(text: string) {
+  if (text.startsWith("🎮REPLY|")) return text.split("|").slice(3).join("|") || "Game answer";
+  if (text.startsWith("🎮GAME|")) return `Game: ${text.split("|")[1] || "Couple game"}`;
+  return parseQuotedReply(text)?.body ?? text;
+}
+
+export function applyMessageEdit(message: ChatMessage, text: string, editedAt = Date.now()): ChatMessage {
+  const clean = text.trim().slice(0, CHAT_TEXT_LIMIT);
+  const reply = parseQuotedReply(message.text);
+  return {
+    ...message,
+    text: reply ? quotedReplyText(reply.parentId, reply.quote, clean) : clean,
+    editedAt,
+    linkPreview: buildPrivacySafeLinkPreview(clean),
+  };
 }
 
 export function applyMessageDeletion(message:ChatMessage,deletedAt=Date.now()):ChatMessage{

@@ -62,8 +62,7 @@ async function forMember(userId, now = Date.now()) {
        FROM chat_messages
       WHERE deleted_for_everyone = 0
         AND created_at_ms > ?
-        AND (conversation_id LIKE CONCAT('dm:', ?, ':%')
-          OR conversation_id LIKE CONCAT('dm:%:', ?))
+        AND ${require("./chatService").MY_CHATS}
       GROUP BY conversation_id, day_number
       HAVING COUNT(DISTINCT sender_id) >= 2`,
     [IST_OFFSET_MS, DAY_MS, now - LOOKBACK_DAYS * DAY_MS, userId, userId],
