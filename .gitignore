@@ -30,3 +30,7 @@ frontend/dist/
 *.bak[0-9]
 *.bak-fix
 *.bak-share
+
+# Google service account keys: never in git (the repo is public)
+/apnajoda-*.json
+play-service-account*.json
